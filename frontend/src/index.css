@@ -1,0 +1,108 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  html {
+    font-size: 17px;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
+                 'Helvetica Neue', sans-serif;
+    @apply bg-surface-light dark:bg-surface-dark text-black dark:text-white;
+    overscroll-behavior: none;
+    font-feature-settings: 'tnum'; /* tabular numbers */
+  }
+
+  .safe-top    { padding-top: env(safe-area-inset-top); }
+  .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+  .pt-safe     { padding-top: env(safe-area-inset-top); }
+}
+
+@layer components {
+  /* ── iOS Card ── */
+  .card {
+    @apply bg-surface-card dark:bg-surface-card-dark rounded-card shadow-card dark:shadow-card-dark;
+  }
+
+  /* ── iOS Chip / Tag ── */
+  .chip {
+    @apply inline-flex items-center gap-1 px-2.5 py-[5px] rounded-chip text-caption1 font-medium;
+  }
+
+  /* ── Skeleton ── */
+  .skeleton {
+    @apply animate-skeleton bg-ios-gray4 dark:bg-surface-card-dark2 rounded-md;
+  }
+
+  /* ── iOS Primary Button ── */
+  .btn-primary {
+    @apply bg-ios-blue text-white rounded-ios px-4 py-3 text-headline font-semibold
+           active:opacity-70 transition-opacity duration-100;
+  }
+
+  /* ── Ghost button ── */
+  .btn-ghost {
+    @apply text-ios-blue rounded-ios px-3 py-2 text-subhead
+           active:opacity-60 transition-opacity duration-100;
+  }
+
+  /* ── iOS Input ── */
+  .ios-input {
+    @apply w-full px-3 py-3 rounded-ios bg-ios-gray6 dark:bg-surface-card-dark2
+           text-body text-black dark:text-white placeholder-ios-gray
+           border-0 focus:outline-none;
+  }
+
+  /* ── iOS List separator (inside a grouped section) ── */
+  .ios-separator {
+    @apply border-t border-ios-gray5 dark:border-surface-card-dark2 ml-16;
+  }
+
+  /* ── iOS Section Header ── */
+  .ios-section-header {
+    @apply px-4 pt-5 pb-1.5 text-footnote font-semibold text-ios-gray uppercase tracking-wide;
+  }
+}
+
+/* No scrollbar */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Thin scrollbar */
+::-webkit-scrollbar { width: 3px; height: 3px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #C7C7CC; border-radius: 99px; }
+
+/* Bottom nav safe area */
+.bottom-nav {
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+/* Pull-to-refresh indicator */
+.ptr-indicator {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 12px;
+  color: #8E8E93;
+  font-size: 13px;
+}
+
+/* Page transition */
+.page-enter {
+  animation: slideIn 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* iOS spring easing */
+.ios-spring {
+  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}

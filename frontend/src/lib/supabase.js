@@ -1,0 +1,188 @@
+import { createClient } from '@supabase/supabase-js'
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
+const supabaseKey = import.meta.env.VITE_SUPABASE_KEY
+
+export const supabase = createClient(supabaseUrl, supabaseKey)
+
+// ─── Categorías disponibles ───────────────────────────────────────────────
+export const CATEGORIAS = [
+  'Transporte', 'Alimentación', 'Supermercado', 'Entretenimiento',
+  'Salud', 'Educación', 'Servicios', 'Ropa', 'Tecnología',
+  'Transferencias', 'Ingresos', 'Otros'
+]
+
+export const CATEGORIA_COLORES = {
+  Transporte: '#3B82F6',
+  Alimentación: '#F97316',
+  Supermercado: '#22C55E',
+  Entretenimiento: '#A855F7',
+  Salud: '#EF4444',
+  Educación: '#06B6D4',
+  Servicios: '#F59E0B',
+  Ropa: '#EC4899',
+  Tecnología: '#6366F1',
+  Transferencias: '#14B8A6',
+  Ingresos: '#84CC16',
+  Otros: '#9CA3AF',
+}
+
+// ─── Reglas de categorización automática ─────────────────────────────────
+const REGLAS = [
+  { palabras: ['UBER', 'DLC', 'UBR'], categoria: 'Transporte' },
+  { palabras: ['UBER EATS', 'MCDONALD', 'BURGER KING', 'SUBWAY', 'RESTAURANTE',
+    'CAFETERIA', 'SUSHI', 'ROSTI', 'OLIVE GARDEN', 'KIMCHIS', 'FRITOS',
+    'HELADERIA', 'PANADERIA', 'EMPANADAS', 'OASIS', 'GALLO ROJO', 'CAFE',
+    'OCTOBER SIX'], categoria: 'Alimentación' },
+  { palabras: ['MAXIPALI', 'WALMART', 'PRICE SMART', 'AUTOMERCADO', 'SUPERMERCADO',
+    'SUPER BRAYKA', 'PANTERD', 'MULTIMERCADO', 'COTOFRUT', 'FRUTERIA'], categoria: 'Supermercado' },
+  { palabras: ['SPOTIFY', 'NETFLIX', 'CINEMARK', 'NOVA CINEMAS', 'TWITCH', 'STEAM',
+    'DISCORD', 'PUBLITICKETS', 'SALA GARBO', 'ROSSO CLUB'], categoria: 'Entretenimiento' },
+  { palabras: ['MEDISMART', 'FARMACIA', 'CLINICA', 'HOSPITAL'], categoria: 'Salud' },
+  { palabras: ['UAM', 'WEBCHECKOUT UCR', 'LIBRERIA'], categoria: 'Educación' },
+  { palabras: ['KOLBI', 'TIGO', 'VINDI', 'CNFL', 'INTERNET'], categoria: 'Servicios' },
+  { palabras: ['PULL Y BEAR', 'HYM', 'ZARA', 'MOI', 'MINISO', 'BEST BRANDS',
+    'DECATHLON', 'RECKLESS'], categoria: 'Ropa' },
+  { palabras: ['GOOGLE', 'OPENAI', 'CANVA', 'ONVO', 'DELTA SMART'], categoria: 'Tecnología' },
+  { palabras: ['SINPE', 'DEPOSITO', 'TRANSFERENCIA'], categoria: 'Transferencias' },
+]
+
+export function categorizarAutomatico(comercio) {
+  const upper = (comercio || '').toUpperCase()
+  for (const regla of REGLAS) {
+    if (regla.palabras.some(p => upper.includes(p))) {
+      return regla.categoria
+    }
+  }
+  return 'Otros'
+}
+
+// ─── Tipo de cambio BCCR ──────────────────────────────────────────────────
+export async function getTipoCambio() {
+  try {
+    const res = await fetch('https://api.hacienda.go.cr/indicadores/tc')
+    if (!res.ok) throw new Error('Error BCCR')
+    const data = await res.json()
+    return parseFloat(data?.venta?.valor || data?.compra?.valor || 520)
+  } catch {
+    return 520 // fallback
+  }
+}
+
+// ─── Parser de fechas (soporta DD/MM/YYYY y "Abr 11, 2026, 20:29") ────────
+const MESES_ES = {
+  Ene: 0, Feb: 1, Mar: 2, Abr: 3, May: 4, Jun: 5,
+  Jul: 6, Ago: 7, Sep: 8, Oct: 9, Nov: 10, Dic: 11,
+}
+
+export function parseFecha(fechaStr) {
+  if (!fechaStr) return null
+
+  // Formato DD/MM/YYYY (BCR, CrediSiman)
+  const dmyMatch = fechaStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/)
+  if (dmyMatch) {
+    const [, d, m, y] = dmyMatch
+    return new Date(parseInt(y), parseInt(m) - 1, parseInt(d))
+  }
+
+  // Formato "Abr 11, 2026, 20:29" (BAC)
+  const bacMatch = fechaStr.match(/^([A-Za-záéíóú]+)\s+(\d{1,2}),\s+(\d{4})/)
+  if (bacMatch) {
+    const [, mesStr, d, y] = bacMatch
+    const mesKey = mesStr.charAt(0).toUpperCase() + mesStr.slice(1, 3).toLowerCase()
+    const mes = MESES_ES[mesKey]
+    if (mes !== undefined) {
+      return new Date(parseInt(y), mes, parseInt(d))
+    }
+  }
+
+  // Fallback: intentar parseo nativo
+  const d = new Date(fechaStr)
+  return isNaN(d.getTime()) ? null : d
+}
+
+// ─── Queries Supabase ─────────────────────────────────────────────────────
+export async function fetchTransacciones({ mes, banco, moneda, tipo, categoria, busqueda } = {}) {
+  let q = supabase
+    .from('transacciones')
+    .select('*')
+
+  // Los filtros de columna exacta siguen funcionando en la DB
+  if (banco) q = q.eq('banco', banco)
+  if (moneda) q = q.eq('moneda', moneda)
+  if (tipo) q = q.eq('tipo', tipo)
+  if (categoria) q = q.eq('categoria', categoria)
+  if (busqueda) q = q.ilike('comercio', `%${busqueda}%`)
+
+  const { data, error } = await q
+  if (error) throw error
+
+  let rows = data || []
+
+  // Filtro de mes en cliente porque fecha está en formato texto (DD/MM/YYYY o "Abr 11, 2026, ...")
+  if (mes) {
+    const [year, month] = mes.split('-').map(Number)
+    rows = rows.filter(row => {
+      const d = parseFecha(row.fecha)
+      if (!d) return false
+      return d.getFullYear() === year && d.getMonth() + 1 === month
+    })
+  }
+
+  // Ordenar por fecha descendente en cliente
+  rows.sort((a, b) => {
+    const da = parseFecha(a.fecha)
+    const db = parseFecha(b.fecha)
+    if (!da && !db) return 0
+    if (!da) return 1
+    if (!db) return -1
+    return db - da
+  })
+
+  return rows
+}
+
+export async function fetchTransaccionesMes(mesStr) {
+  return fetchTransacciones({ mes: mesStr })
+}
+
+export async function updateTransaccion(id, campos) {
+  const { data, error } = await supabase
+    .from('transacciones')
+    .update(campos)
+    .eq('id', id)
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+export async function categorizarTodas() {
+  const { data, error } = await supabase
+    .from('transacciones')
+    .select('id, comercio')
+    .eq('categoria', 'Sin categoría')
+  if (error) throw error
+  if (!data || data.length === 0) return 0
+
+  const updates = data.map(tx => ({
+    id: tx.id,
+    categoria: categorizarAutomatico(tx.comercio),
+  }))
+
+  for (const upd of updates) {
+    await supabase
+      .from('transacciones')
+      .update({ categoria: upd.categoria })
+      .eq('id', upd.id)
+  }
+  return updates.length
+}
+
+export async function fetchBancos() {
+  const { data, error } = await supabase
+    .from('transacciones')
+    .select('banco')
+  if (error) throw error
+  return [...new Set((data || []).map(r => r.banco).filter(Boolean))].sort()
+}
