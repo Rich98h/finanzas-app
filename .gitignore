@@ -1,0 +1,16 @@
+# Ambiente virtual de Python (muy pesado, no se sube)
+venv/
+
+# Archivos de credenciales secretas (NUNCA subir)
+.env
+token.json
+credentials.json
+
+# Python cache (archivos temporales que genera Python automáticamente)
+__pycache__/
+*.pyc
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env.local
