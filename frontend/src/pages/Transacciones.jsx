@@ -107,7 +107,7 @@ export default function Transacciones() {
                    border-b border-ios-gray5 dark:border-surface-card-dark"
         style={{ backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' }}
       >
-        <div className="px-4 pt-3 pb-2 max-w-md mx-auto">
+        <div className="pt-safe-header px-4 pb-2 max-w-md mx-auto">
 
           {/* Título + buscador */}
           <h1 className="text-title2 font-bold text-black dark:text-white mb-3">Movimientos</h1>

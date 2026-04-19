@@ -173,7 +173,7 @@ export default function Dashboard() {
                    border-b border-ios-gray5 dark:border-surface-card-dark"
         style={{ backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' }}
       >
-        <div className="pt-safe px-4 pt-4 pb-3 max-w-md mx-auto">
+        <div className="pt-safe-header px-4 pb-3 max-w-md mx-auto">
           <div className="flex items-end justify-between">
             <div>
               <p className="text-caption1 font-semibold text-ios-gray uppercase tracking-wide mb-0.5">

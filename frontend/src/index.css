@@ -24,6 +24,8 @@
   .safe-top    { padding-top: env(safe-area-inset-top); }
   .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
   .pt-safe     { padding-top: env(safe-area-inset-top); }
+  /* Safe area + padding extra para headers — combina ambos sin conflicto */
+  .pt-safe-header { padding-top: calc(env(safe-area-inset-top) + 1rem); }
 }
 
 @layer components {

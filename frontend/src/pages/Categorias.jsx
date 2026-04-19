@@ -127,7 +127,7 @@ export default function Categorias() {
                    border-b border-ios-gray5 dark:border-surface-card-dark"
         style={{ backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' }}
       >
-        <div className="px-4 pt-4 pb-3 max-w-md mx-auto">
+        <div className="pt-safe-header px-4 pb-3 max-w-md mx-auto">
           <h1 className="text-title2 font-bold text-black dark:text-white leading-none">Categorías</h1>
           <p className="text-caption1 text-ios-gray mt-1 capitalize">{getNombreMes(mes)}</p>
         </div>
