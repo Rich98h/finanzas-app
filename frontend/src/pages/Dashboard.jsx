@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useDashboard } from '../hooks/useDashboard'
 import { SkeletonCard, SkeletonChart } from '../components/SkeletonCard'
 import DonutChart from '../components/charts/DonutChart'
@@ -11,6 +12,7 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
 // ─── Hook de sincronización ───────────────────────────────────────────────────
 function useSyncButton() {
+  const queryClient = useQueryClient()
   const [estado, setEstado] = useState('idle') // 'idle' | 'syncing' | 'done' | 'error'
   const [ultimaSync, setUltimaSync] = useState(() => {
     const guardado = localStorage.getItem('ultima_sync')
@@ -40,6 +42,8 @@ function useSyncButton() {
             setUltimaSync(ahora)
             localStorage.setItem('ultima_sync', ahora.toISOString())
             setEstado('done')
+            // Refrescar datos del dashboard automáticamente
+            queryClient.invalidateQueries({ queryKey: ['transacciones'] })
           }
           setTimeout(() => setEstado('idle'), 3000)
         }
