@@ -61,7 +61,7 @@ def parsear_bac(email_crudo):
     # Campos con espacio después de los dos puntos
     comercio = re.search(r'Comercio:\s*(.+?)\s*Ciudad', texto)
     fecha = re.search(r'Fecha:\s*(.+?)\s*(VISA|MASTER)', texto)
-    monto = re.search(r'Monto:\s*(CRC|USD)\s*([\d,]+\.[\d]{2})', texto)
+    monto = re.search(r'Monto:\s*(CRC|USD)\s*([\d,]*\.[\d]{2})', texto)
     tipo = re.search(r'Tipo de Transacci[oó]n:\s*(\w+)', texto)
     
     # La tarjeta aparece como "VISA************2282" o "MASTER************2282"
