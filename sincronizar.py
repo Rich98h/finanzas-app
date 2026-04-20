@@ -26,29 +26,36 @@ def sincronizar():
         email_id = email['id']  # ID único del email en Gmail
         
         # Parseamos según el banco
-        if banco == 'BAC':
-            transaccion = parsear_bac(datos_crudos)
-        elif banco == 'BAC_SINPE':
-            transaccion = parsear_bac_sinpe(datos_crudos)
-        elif banco == 'BCR':
-            transaccion = parsear_bcr(datos_crudos)
-        elif banco == 'BCR_DEBITO':
-            transaccion = parsear_bcr_debito(datos_crudos)
-        elif banco == 'CrediSiman':
-            transaccion = parsear_credisiman(datos_crudos)
-        elif banco == 'BCR_SINPE':
-            transaccion = parsear_bcr_sinpe(datos_crudos)
-        else:
+        try:
+            if banco == 'BAC':
+                transaccion = parsear_bac(datos_crudos)
+            elif banco == 'BAC_SINPE':
+                transaccion = parsear_bac_sinpe(datos_crudos)
+            elif banco == 'BCR':
+                transaccion = parsear_bcr(datos_crudos)
+            elif banco == 'BCR_DEBITO':
+                transaccion = parsear_bcr_debito(datos_crudos)
+            elif banco == 'CrediSiman':
+                transaccion = parsear_credisiman(datos_crudos)
+            elif banco == 'BCR_SINPE':
+                transaccion = parsear_bcr_sinpe(datos_crudos)
+            else:
+                continue
+        except Exception as e:
+            errores += 1
+            print(f"  ✗ [{banco}] email_id={email_id} — excepción: {e}")
             continue
         
         # Si el parser no pudo extraer datos, saltamos
         if not transaccion:
             errores += 1
+            print(f"  ✗ [{banco}] email_id={email_id} — parser retornó None")
             continue
 
         # Descartamos transacciones sin datos útiles
         if transaccion['comercio'] == 'N/A' and transaccion['monto'] == 'N/A':
             errores += 1
+            print(f"  ✗ [{banco}] email_id={email_id} — comercio y monto son N/A → {transaccion}")
             continue
         
         # Intentamos guardar en la base de datos
