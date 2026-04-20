@@ -118,22 +118,26 @@ def parsear_credisiman(email_crudo):
     """
     Extrae los datos de un email de CrediSiman.
     Maneja dos formatos: USD $ y CRC ¢
+    Retorna None si no es un email de transacción (login, OTP, etc.)
     """
     contenido = decodificar_contenido(email_crudo)
     soup = BeautifulSoup(contenido, 'html.parser')
     texto = soup.get_text().replace('*', '')
-    
+
     # Limpiamos saltos de línea múltiples para que el texto quede en una sola línea
-    # re.sub reemplaza todas las coincidencias de un patrón
-    # \s+ significa "uno o más espacios/saltos de línea"
     texto = re.sub(r'\s+', ' ', texto)
-    
+
     # Ahora el patrón busca tanto $ (USD) como ¢ (CRC)
     monto = re.search(r'por\s+(CRC|USD)\s+[\$¢]\s*([\d,]+\.[\d]{2})', texto)
-    
+
+    # Si no hay monto, no es un email de transacción
+    # (puede ser notificación de login, código OTP, etc.)
+    if not monto:
+        return None
+
     # El comercio está entre "en " y " el día"
     comercio = re.search(r'en\s+(.+?)\s+el d[ií]a', texto)
-    
+
     fecha = re.search(r'el d[ií]a\s+(\d{2}/\d{2}/\d{4})', texto)
     hora = re.search(r'a las\s+(\d{2}:\d{2}\s+[AP]M)', texto)
     tarjeta = re.search(r'CREDISIMAN VISA CLASICA\s+(\d{4})', texto)
@@ -141,8 +145,8 @@ def parsear_credisiman(email_crudo):
     return {
         'banco': 'CrediSiman',
         'comercio': comercio.group(1).strip() if comercio else 'N/A',
-        'moneda': monto.group(1) if monto else 'N/A',
-        'monto': monto.group(2).replace(',', '') if monto else 'N/A',
+        'moneda': monto.group(1),
+        'monto': monto.group(2).replace(',', ''),
         'fecha': fecha.group(1) if fecha else 'N/A',
         'hora': hora.group(1) if hora else 'N/A',
         'tipo': 'COMPRA',
