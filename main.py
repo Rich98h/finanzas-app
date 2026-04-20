@@ -88,6 +88,7 @@ app.add_middleware(
 # ─── Endpoints ────────────────────────────────────────────────────────────────
 
 @app.get("/health")
+@app.head("/health")
 async def health():
     return {"status": "ok"}
 
