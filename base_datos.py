@@ -68,7 +68,7 @@ def obtener_fecha_ultimo_email():
         fecha_str = resultado.data[0]['creado_en']
         # creado_en viene como "2025-04-15T20:30:00+00:00" o similar
         fecha = datetime.fromisoformat(fecha_str.replace('Z', '+00:00'))
-        fecha_inicio = fecha - timedelta(days=1)
+        fecha_inicio = fecha - timedelta(days=7)
         return fecha_inicio.strftime('%Y/%m/%d')
 
     return '2025/01/01'  # fallback si la base de datos está vacía
