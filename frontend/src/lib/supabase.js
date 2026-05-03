@@ -103,9 +103,14 @@ export function parseFecha(fechaStr) {
 
 // ─── Queries Supabase ─────────────────────────────────────────────────────
 export async function fetchTransacciones({ mes, banco, moneda, tipo, categoria, busqueda } = {}) {
+  // IMPORTANTE: Supabase tiene un default limit de 1000 filas por query.
+  // Ordenamos por creado_en DESC y aumentamos el límite para asegurar
+  // que las transacciones más recientes siempre se incluyan.
   let q = supabase
     .from('transacciones')
     .select('*')
+    .order('creado_en', { ascending: false })
+    .limit(10000)
 
   // Los filtros de columna exacta siguen funcionando en la DB
   if (banco) q = q.eq('banco', banco)
@@ -162,6 +167,7 @@ export async function categorizarTodas() {
     .from('transacciones')
     .select('id, comercio')
     .eq('categoria', 'Sin categoría')
+    .limit(10000)
   if (error) throw error
   if (!data || data.length === 0) return 0
 
@@ -183,6 +189,7 @@ export async function fetchBancos() {
   const { data, error } = await supabase
     .from('transacciones')
     .select('banco')
+    .limit(10000)
   if (error) throw error
   return [...new Set((data || []).map(r => r.banco).filter(Boolean))].sort()
 }
