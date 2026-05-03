@@ -18,11 +18,21 @@ export function useCategorias() {
     staleTime: 1000 * 60 * 5,
   })
 
+  // Normaliza la categoría: null y "Sin categoría" se tratan como "Otros".
+  // Esto evita que transacciones nuevas (que vienen sin categoría asignada)
+  // queden invisibles hasta que el usuario las recategorice.
+  const catNormalizada = (t) => {
+    const c = t.categoria
+    if (!c || c === 'Sin categoría') return 'Otros'
+    return c
+  }
+
   const resumen = CATEGORIAS.map(cat => {
-    const txsCat = txs.filter(t =>
-      t.categoria === cat && t.estado !== 'DENEGADA' &&
-      t.tipo !== 'DEPOSITO' && t.categoria !== 'Ingresos'
-    )
+    const txsCat = txs.filter(t => {
+      const tc = catNormalizada(t)
+      return tc === cat && t.estado !== 'DENEGADA' &&
+             t.tipo !== 'DEPOSITO' && tc !== 'Ingresos'
+    })
     const total = txsCat.reduce((acc, t) => {
       const m = parseFloat(t.monto) || 0
       return acc + (t.moneda === 'CRC' ? m : m * 520)
@@ -32,7 +42,7 @@ export function useCategorias() {
 
   function getTransaccionesByCategoria(cat) {
     return txs
-      .filter(t => t.categoria === cat)
+      .filter(t => catNormalizada(t) === cat)
       .sort((a, b) => new Date(b.fecha) - new Date(a.fecha))
   }
 

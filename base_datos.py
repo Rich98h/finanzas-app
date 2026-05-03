@@ -1,6 +1,7 @@
 import os
 from supabase import create_client
 from dotenv import load_dotenv
+from categorizador import categorizar
 
 # load_dotenv() lee el archivo .env y carga las variables
 # como si fueran variables del sistema operativo
@@ -21,6 +22,12 @@ def guardar_transaccion(transaccion, email_id):
     El email_id evita guardar la misma transacción dos veces.
     """
     try:
+        # Auto-categorizamos por palabra clave en el comercio.
+        # Si no matchea ninguna regla, se guarda como 'Otros' (no como 'Sin categoría'),
+        # así aparece en la app desde el primer momento.
+        tipo = transaccion.get('tipo', 'COMPRA')
+        categoria = categorizar(transaccion.get('comercio', ''), tipo)
+
         # Armamos el diccionario con los datos a guardar
         # Esto se llama "registro" o "fila" en términos de base de datos
         registro = {
@@ -29,10 +36,11 @@ def guardar_transaccion(transaccion, email_id):
             'monto': float(transaccion['monto']) if transaccion['monto'] != 'N/A' else 0,
             'moneda': transaccion['moneda'],
             'fecha': transaccion['fecha'],
-            'tipo': transaccion.get('tipo', 'COMPRA'),
+            'tipo': tipo,
             'tarjeta': transaccion.get('tarjeta', 'N/A'),
             'estado': transaccion.get('estado', 'Aprobada'),
             'email_id': email_id,
+            'categoria': categoria,
         }
         
         # .table('transacciones') indica en qué tabla guardar
