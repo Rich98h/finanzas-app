@@ -1,21 +1,45 @@
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, CheckCircle2, Circle } from 'lucide-react'
 import { CATEGORIA_COLORES } from '../lib/supabase'
 import { formatMonto, formatFecha, getIniciales } from './utils'
 
-export default function TransaccionItem({ tx, onClick, showSeparator = true }) {
+export default function TransaccionItem({
+  tx,
+  onClick,
+  showSeparator = true,
+  selectionMode = false,
+  selected = false,
+  onToggle,
+}) {
   const denegada = tx.estado === 'DENEGADA'
   const color = CATEGORIA_COLORES[tx.categoria] || '#8E8E93'
   const iniciales = getIniciales(tx.comercio)
   const isIngreso = tx.tipo === 'DEPOSITO' || tx.categoria === 'Ingresos'
 
+  const handleClick = () => {
+    if (selectionMode && onToggle) {
+      onToggle(tx.id)
+    } else if (onClick) {
+      onClick(tx)
+    }
+  }
+
   return (
     <button
-      onClick={() => onClick(tx)}
+      onClick={handleClick}
       className={`w-full flex items-center gap-3 px-4 py-3 text-left
                   active:bg-ios-gray6 dark:active:bg-surface-card-dark2
                   transition-colors duration-100
                   ${denegada ? 'opacity-40' : ''}`}
     >
+      {/* Checkbox cuando está en modo selección */}
+      {selectionMode && (
+        <div className="flex-shrink-0">
+          {selected
+            ? <CheckCircle2 size={22} className="text-ios-blue" fill="currentColor" />
+            : <Circle size={22} className="text-ios-gray3" />}
+        </div>
+      )}
+
       {/* Avatar circular */}
       <div
         className="w-10 h-10 rounded-full flex items-center justify-center
@@ -52,7 +76,9 @@ export default function TransaccionItem({ tx, onClick, showSeparator = true }) {
             >
               {tx.categoria || 'Otros'}
             </span>
-            <ChevronRight size={14} className="text-ios-gray3 flex-shrink-0" />
+            {!selectionMode && (
+              <ChevronRight size={14} className="text-ios-gray3 flex-shrink-0" />
+            )}
           </div>
         </div>
       </div>

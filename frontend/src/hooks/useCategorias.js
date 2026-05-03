@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
-import { fetchTransaccionesMes, CATEGORIAS, CATEGORIA_COLORES } from '../lib/supabase'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { fetchTransaccionesMes, updateTransaccionesBatch, CATEGORIAS, CATEGORIA_COLORES } from '../lib/supabase'
+import { useToast } from './useToast'
 
 function getMesActual() {
   const d = new Date()
@@ -8,6 +9,8 @@ function getMesActual() {
 
 export function useCategorias() {
   const mes = getMesActual()
+  const qc = useQueryClient()
+  const { showToast } = useToast()
 
   const { data: txs = [], isLoading } = useQuery({
     queryKey: ['transacciones', mes],
@@ -33,5 +36,31 @@ export function useCategorias() {
       .sort((a, b) => new Date(b.fecha) - new Date(a.fecha))
   }
 
-  return { resumen, isLoading, mes, getTransaccionesByCategoria }
+  // Mutación para recategorizar varias transacciones a la vez
+  const bulkMutation = useMutation({
+    mutationFn: ({ ids, categoria }) => updateTransaccionesBatch(ids, categoria),
+    onSuccess: (_, variables) => {
+      qc.invalidateQueries({ queryKey: ['transacciones'] })
+      const cantidad = variables.ids.length
+      showToast(
+        cantidad === 1
+          ? '1 transacción movida'
+          : `${cantidad} transacciones movidas`,
+        'success'
+      )
+    },
+    onError: () => showToast('Error al actualizar', 'error'),
+  })
+
+  const recategorizarLote = (ids, categoria) =>
+    bulkMutation.mutateAsync({ ids, categoria })
+
+  return {
+    resumen,
+    isLoading,
+    mes,
+    getTransaccionesByCategoria,
+    recategorizarLote,
+    isBulkSaving: bulkMutation.isPending,
+  }
 }

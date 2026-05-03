@@ -162,6 +162,19 @@ export async function updateTransaccion(id, campos) {
   return data
 }
 
+// Actualiza la categoría de varias transacciones a la vez.
+// Útil para limpiar transacciones sin categorizar en lote.
+export async function updateTransaccionesBatch(ids, categoria) {
+  if (!ids || ids.length === 0) return []
+  const { data, error } = await supabase
+    .from('transacciones')
+    .update({ categoria })
+    .in('id', ids)
+    .select()
+  if (error) throw error
+  return data
+}
+
 export async function categorizarTodas() {
   const { data, error } = await supabase
     .from('transacciones')
