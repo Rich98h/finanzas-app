@@ -31,7 +31,8 @@ export function useCategorias() {
     const txsCat = txs.filter(t => {
       const tc = catNormalizada(t)
       return tc === cat && t.estado !== 'DENEGADA' &&
-             t.tipo !== 'DEPOSITO' && tc !== 'Ingresos'
+             t.tipo !== 'DEPOSITO' && tc !== 'Ingresos' &&
+             !t.excluido
     })
     const total = txsCat.reduce((acc, t) => {
       const m = parseFloat(t.monto) || 0

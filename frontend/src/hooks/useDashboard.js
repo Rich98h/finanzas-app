@@ -9,11 +9,21 @@ function getMesStr(offset = 0) {
   return `${y}-${m}`
 }
 
+// Filtros comunes que excluyen una transacción de los cálculos del dashboard.
+// Centralizado en una sola función para que cualquier cálculo nuevo respete
+// la misma lógica.
+function deberiaContar(t, { permitirIngresos = false, soloCompras = false } = {}) {
+  if (t.estado === 'DENEGADA') return false
+  if (t.excluido) return false
+  if (soloCompras && t.tipo !== 'COMPRA') return false
+  if (!permitirIngresos && (t.tipo === 'DEPOSITO' || t.categoria === 'Ingresos')) return false
+  return true
+}
+
 function calcTotales(txs, tipoCambio) {
   let crc = 0, usd = 0
   for (const t of txs) {
-    if (t.estado === 'DENEGADA') continue
-    if (t.tipo === 'DEPOSITO' || t.categoria === 'Ingresos') continue
+    if (!deberiaContar(t)) continue
     const monto = parseFloat(t.monto) || 0
     if (t.moneda === 'USD') usd += monto
     else crc += monto
@@ -25,8 +35,7 @@ function calcTotales(txs, tipoCambio) {
 function calcTopComercios(txs) {
   const map = {}
   for (const t of txs) {
-    if (t.estado === 'DENEGADA') continue
-    if (t.tipo !== 'COMPRA') continue
+    if (!deberiaContar(t, { soloCompras: true })) continue
     const key = t.comercio || 'Desconocido'
     const monto = parseFloat(t.monto) || 0
     map[key] = (map[key] || 0) + (t.moneda === 'CRC' ? monto : monto * 520)
@@ -40,8 +49,7 @@ function calcTopComercios(txs) {
 function calcCategoriasDonut(txs) {
   const map = {}
   for (const t of txs) {
-    if (t.estado === 'DENEGADA') continue
-    if (t.tipo === 'DEPOSITO' || t.categoria === 'Ingresos') continue
+    if (!deberiaContar(t)) continue
     const cat = t.categoria || 'Otros'
     const monto = parseFloat(t.monto) || 0
     map[cat] = (map[cat] || 0) + (t.moneda === 'CRC' ? monto : monto * 520)
@@ -59,8 +67,7 @@ function calcGastosSemanas(txs, mesStr) {
     { name: 'Sem 4', total: 0, dias: [22, 31] },
   ]
   for (const t of txs) {
-    if (t.estado === 'DENEGADA') continue
-    if (t.tipo === 'DEPOSITO' || t.categoria === 'Ingresos') continue
+    if (!deberiaContar(t)) continue
     const fechaObj = parseFecha(t.fecha)
     if (!fechaObj) continue
     const dia = fechaObj.getDate()

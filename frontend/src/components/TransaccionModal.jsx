@@ -1,17 +1,39 @@
 import { useState, useEffect, useRef } from 'react'
-import { Tag, Edit3 } from 'lucide-react'
+import { Tag, Edit3, EyeOff } from 'lucide-react'
 import { CATEGORIAS, CATEGORIA_COLORES } from '../lib/supabase'
 import { formatMonto, formatFecha, getIniciales } from './utils'
+
+// Toggle estilo iOS
+function ToggleSwitch({ checked, onChange }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className={`relative w-[51px] h-[31px] rounded-full transition-colors duration-200
+                  ${checked ? 'bg-ios-green' : 'bg-ios-gray4 dark:bg-surface-card-dark2'}`}
+    >
+      <span
+        className={`absolute top-[2px] left-[2px] w-[27px] h-[27px] bg-white rounded-full
+                    shadow-md transition-transform duration-200
+                    ${checked ? 'translate-x-[20px]' : 'translate-x-0'}`}
+      />
+    </button>
+  )
+}
 
 export default function TransaccionModal({ tx, onClose, onSave, isSaving }) {
   const [comercio, setComercio] = useState(tx?.comercio || '')
   const [categoria, setCategoria] = useState(tx?.categoria || 'Otros')
+  const [excluido, setExcluido] = useState(Boolean(tx?.excluido))
   const sheetRef = useRef(null)
 
   useEffect(() => {
     if (tx) {
       setComercio(tx.comercio || '')
       setCategoria(tx.categoria || 'Otros')
+      setExcluido(Boolean(tx.excluido))
     }
   }, [tx])
 
@@ -28,7 +50,7 @@ export default function TransaccionModal({ tx, onClose, onSave, isSaving }) {
   if (!tx) return null
 
   function handleSave() {
-    onSave(tx.id, { comercio, categoria })
+    onSave(tx.id, { comercio, categoria, excluido })
     onClose()
   }
 
@@ -110,7 +132,7 @@ export default function TransaccionModal({ tx, onClose, onSave, isSaving }) {
           </div>
 
           {/* Categoría */}
-          <div className="mb-6">
+          <div className="mb-5">
             <label className="flex items-center gap-1.5 text-footnote font-semibold text-ios-gray mb-3 uppercase tracking-wide">
               <Tag size={12} /> Categoría
             </label>
@@ -134,6 +156,24 @@ export default function TransaccionModal({ tx, onClose, onSave, isSaving }) {
                 )
               })}
             </div>
+          </div>
+
+          {/* Toggle: excluir de totales */}
+          <div className="bg-ios-gray6 dark:bg-surface-card-dark2 rounded-card p-4 mb-6
+                          flex items-center gap-3">
+            <div className="w-9 h-9 rounded-full bg-white dark:bg-surface-card-dark
+                            flex items-center justify-center flex-shrink-0">
+              <EyeOff size={16} className="text-ios-gray" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-subhead font-semibold text-black dark:text-white">
+                Excluir de totales
+              </p>
+              <p className="text-caption1 text-ios-gray leading-tight mt-0.5">
+                Útil para transferencias entre tus cuentas o reembolsos
+              </p>
+            </div>
+            <ToggleSwitch checked={excluido} onChange={setExcluido} />
           </div>
 
           {/* Guardar */}
