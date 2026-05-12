@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { fetchTransaccionesMes, getTipoCambio, CATEGORIA_COLORES, parseFecha } from '../lib/supabase'
+import { useAuth } from '../auth/AuthContext.jsx'
 
 function getMesStr(offset = 0) {
   const d = new Date()
@@ -81,6 +82,9 @@ function calcGastosSemanas(txs, mesStr) {
 }
 
 export function useDashboard() {
+  const { user, dataKey } = useAuth()
+  const userId = user?.id
+  const enabled = !!(userId && dataKey)
   const mesActual = getMesStr(0)
   const mesAnterior = getMesStr(-1)
 
@@ -91,15 +95,17 @@ export function useDashboard() {
   })
 
   const { data: txActual = [], isLoading: loadingActual } = useQuery({
-    queryKey: ['transacciones', mesActual],
-    queryFn: () => fetchTransaccionesMes(mesActual),
+    queryKey: ['transacciones', userId, mesActual],
+    queryFn: () => fetchTransaccionesMes(mesActual, { dataKey, userId }),
     staleTime: 1000 * 60 * 5,
+    enabled,
   })
 
   const { data: txAnterior = [], isLoading: loadingAnterior } = useQuery({
-    queryKey: ['transacciones', mesAnterior],
-    queryFn: () => fetchTransaccionesMes(mesAnterior),
+    queryKey: ['transacciones', userId, mesAnterior],
+    queryFn: () => fetchTransaccionesMes(mesAnterior, { dataKey, userId }),
     staleTime: 1000 * 60 * 5,
+    enabled,
   })
 
   const totalesActual = calcTotales(txActual, tipoCambio)

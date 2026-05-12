@@ -1,82 +1,11 @@
-import { useState, useEffect, useRef } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { useDashboard } from '../hooks/useDashboard'
+import { useSync } from '../hooks/useSync'
 import { SkeletonCard, SkeletonChart } from '../components/SkeletonCard'
 import DonutChart from '../components/charts/DonutChart'
 import WeekBarChart from '../components/charts/BarChart'
 import ThemeToggle from '../components/ThemeToggle'
 import { formatCRC, formatMonto, getNombreMes } from '../components/utils'
 import { TrendingUp, TrendingDown, Minus, Store, RefreshCw } from 'lucide-react'
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
-
-// ─── Hook de sincronización ───────────────────────────────────────────────────
-function useSyncButton() {
-  const queryClient = useQueryClient()
-  const [estado, setEstado] = useState('idle') // 'idle' | 'syncing' | 'done' | 'error'
-  const [ultimaSync, setUltimaSync] = useState(() => {
-    const guardado = localStorage.getItem('ultima_sync')
-    return guardado ? new Date(guardado) : null
-  })
-  const pollRef = useRef(null)
-
-  const detenerPoll = () => {
-    if (pollRef.current) {
-      clearInterval(pollRef.current)
-      pollRef.current = null
-    }
-  }
-
-  const iniciarPoll = () => {
-    detenerPoll()
-    pollRef.current = setInterval(async () => {
-      try {
-        const res = await fetch(`${API_URL}/sync/status`)
-        const data = await res.json()
-        if (!data.en_progreso) {
-          detenerPoll()
-          if (data.ultimo_error) {
-            setEstado('error')
-          } else {
-            const ahora = new Date()
-            setUltimaSync(ahora)
-            localStorage.setItem('ultima_sync', ahora.toISOString())
-            setEstado('done')
-            // Refrescar datos del dashboard automáticamente
-            queryClient.invalidateQueries({ queryKey: ['transacciones'] })
-          }
-          setTimeout(() => setEstado('idle'), 3000)
-        }
-      } catch {
-        detenerPoll()
-        setEstado('error')
-        setTimeout(() => setEstado('idle'), 3000)
-      }
-    }, 2000)
-  }
-
-  const sincronizar = async () => {
-    if (estado === 'syncing') return
-    setEstado('syncing')
-    try {
-      const res = await fetch(`${API_URL}/sync`, { method: 'POST' })
-      const data = await res.json()
-      if (data.status === 'en_progreso') {
-        // Ya estaba corriendo, solo polleamos
-        iniciarPoll()
-      } else {
-        iniciarPoll()
-      }
-    } catch {
-      setEstado('error')
-      setTimeout(() => setEstado('idle'), 3000)
-    }
-  }
-
-  useEffect(() => () => detenerPoll(), [])
-
-  return { estado, ultimaSync, sincronizar }
-}
 
 // ─── Componente del botón ─────────────────────────────────────────────────────
 function SyncButton({ estado, ultimaSync, onClick }) {
@@ -165,7 +94,7 @@ export default function Dashboard() {
     totalTxActual
   } = useDashboard()
 
-  const { estado: syncEstado, ultimaSync, sincronizar } = useSyncButton()
+  const { estado: syncEstado, ultimaSync, sincronizar } = useSync({ autoOnMount: true })
   const nombreMes = getNombreMes(mesActual)
 
   return (
