@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { fetchTransacciones, fetchBancos, updateTransaccion, categorizarAutomatico } from '../lib/supabase'
 import { useToast } from './useToast'
+import { useAuth } from '../auth/AuthContext.jsx'
 
 function getMesActual() {
   const d = new Date()
@@ -11,6 +12,9 @@ function getMesActual() {
 export function useTransacciones() {
   const qc = useQueryClient()
   const { showToast } = useToast()
+  const { user, dataKey } = useAuth()
+  const userId = user?.id
+  const enabled = !!(userId && dataKey)
 
   const [filtros, setFiltros] = useState({
     mes: getMesActual(),
@@ -21,24 +25,27 @@ export function useTransacciones() {
     busqueda: '',
   })
 
-  const queryKey = ['transacciones-lista', filtros]
+  const queryKey = ['transacciones-lista', userId, filtros]
 
   const { data: transacciones = [], isLoading, refetch } = useQuery({
     queryKey,
-    queryFn: () => fetchTransacciones(filtros),
+    queryFn: () => fetchTransacciones({ ...filtros, dataKey, userId }),
     staleTime: 1000 * 60 * 2,
+    enabled,
   })
 
   const { data: bancos = [] } = useQuery({
-    queryKey: ['bancos'],
-    queryFn: fetchBancos,
+    queryKey: ['bancos', userId],
+    queryFn: () => fetchBancos(userId),
     staleTime: 1000 * 60 * 60,
+    enabled: !!userId,
   })
 
   const mutation = useMutation({
-    mutationFn: ({ id, campos }) => updateTransaccion(id, campos),
-    onSuccess: (data) => {
+    mutationFn: ({ id, campos }) => updateTransaccion(id, campos, dataKey),
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['transacciones'] })
+      qc.invalidateQueries({ queryKey: ['transacciones-lista'] })
       showToast('Transacción actualizada', 'success')
     },
     onError: () => showToast('Error al actualizar', 'error'),

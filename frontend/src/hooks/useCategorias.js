@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { fetchTransaccionesMes, updateTransaccionesBatch, CATEGORIAS, CATEGORIA_COLORES } from '../lib/supabase'
 import { useToast } from './useToast'
+import { useAuth } from '../auth/AuthContext.jsx'
 
 function getMesActual() {
   const d = new Date()
@@ -11,11 +12,14 @@ export function useCategorias() {
   const mes = getMesActual()
   const qc = useQueryClient()
   const { showToast } = useToast()
+  const { user, dataKey } = useAuth()
+  const userId = user?.id
 
   const { data: txs = [], isLoading } = useQuery({
-    queryKey: ['transacciones', mes],
-    queryFn: () => fetchTransaccionesMes(mes),
+    queryKey: ['transacciones', userId, mes],
+    queryFn: () => fetchTransaccionesMes(mes, { dataKey, userId }),
     staleTime: 1000 * 60 * 5,
+    enabled: !!(userId && dataKey),
   })
 
   // Normaliza la categoría: null y "Sin categoría" se tratan como "Otros".

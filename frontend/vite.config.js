@@ -36,16 +36,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+        // No cacheamos Supabase ni Gmail (datos sensibles y tokens OAuth).
+        // El sync siempre va contra red en vivo para garantizar autenticación fresh.
         runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/.*\.supabase\.co\/.*/i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'supabase-cache',
-              expiration: { maxEntries: 50, maxAgeSeconds: 300 },
-              networkTimeoutSeconds: 5
-            }
-          },
           {
             urlPattern: /^https:\/\/api\.hacienda\.go\.cr\/.*/i,
             handler: 'StaleWhileRevalidate',

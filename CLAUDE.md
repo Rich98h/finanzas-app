@@ -1,66 +1,75 @@
 # Finanzas App CR — Contexto del Proyecto
 
 ## Qué es
-App de finanzas personales para Costa Rica. Lee emails bancarios de Gmail, los parsea y los guarda en Supabase. El frontend es una PWA instalada en iPhone.
+App de finanzas personales para Costa Rica. **PWA 100% client-side** que lee
+emails bancarios de Gmail directamente desde el browser, los parsea y los guarda
+**cifrados** en Supabase. Instalable en iPhone como app nativa.
 
-## Arquitectura
+## Arquitectura (v2.0 — E2E)
 
 ```
-GitHub (Rich98h/finanzas-app)
-├── Backend Python  → Render.com (auto-deploy desde rama master)
-└── Frontend React  → Vercel (auto-deploy desde rama main)
+┌─────────────────────────────────────────────────────────────┐
+│  Cliente (PWA en iPhone / browser) — única zona de trust    │
+│                                                              │
+│  password ─Argon2id→ master_key ─AES→ data_key (memoria)    │
+│                                              │               │
+│  Gmail API ←OAuth─ token client (GIS)        │               │
+│       │                                      │               │
+│       ▼                                      ▼               │
+│  parsers/* (BAC, BCR, CrediSiman) ──→  cifra(monto,         │
+│                                          comercio,           │
+│                                          tarjeta)            │
+└────────────────────────────────┬─────────────────────────────┘
+                                 │ (solo ciphertext + metadata)
+                                 ▼
+┌─────────────────────────────────────────────────────────────┐
+│  Supabase (untrusted)                                       │
+│  - auth.users (email/password gestionado por Supabase)      │
+│  - transacciones (campos sensibles cifrados, RLS por user)  │
+│  - user_keys (salt + encrypted_data_key)                    │
+│  - gmail_credentials (tokens cifrados, no usables server)   │
+│  - recovery_phrases (data_key cifrada con frase BIP39)      │
+└─────────────────────────────────────────────────────────────┘
 ```
 
-**IMPORTANTE:** Hay dos ramas activas:
-- `master` → backend Python, hace deploy en Render
-- `main` → frontend React, hace deploy en Vercel
-- Para subir cambios al frontend: `git push origin master:main --force`
-- Para subir cambios al backend: `git push` (va a master)
-
-## URLs en producción
-- **Backend API:** `https://finanzas-app-cm4j.onrender.com`
-- **Frontend:** Vercel (ver dashboard de Vercel)
-- **Health check:** `https://finanzas-app-cm4j.onrender.com/health`
-- **Estado sync:** `https://finanzas-app-cm4j.onrender.com/sync/status`
+**No hay backend Python.** El antiguo está archivado en `legacy/` como
+referencia. Ya no se despliega en Render.
 
 ## Stack
 
-### Backend (Python)
-- `main.py` — FastAPI + APScheduler (sync cada 6 horas)
-- `sincronizar.py` — orquestador principal, retorna `{guardados, duplicados, errores}`
-- `leer_emails.py` — lee emails de Gmail con paginación
-- `gmail_connect.py` — OAuth2 Gmail, soporta modo headless via env vars
-- `parsers.py` — 6 parsers bancarios (BAC, BAC_SINPE, BCR, BCR_DEBITO, BCR_SINPE, CrediSiman)
-- `base_datos.py` — cliente Supabase, incluye `obtener_fecha_ultimo_email()` (lookback 7 días)
+### Frontend (React PWA)
+- `frontend/src/auth/AuthContext.jsx` — sesión + dataKey en memoria
+- `frontend/src/crypto/` — Argon2id KDF, AES-256-GCM, HMAC, BIP39
+- `frontend/src/parsers/` — parsers bancarios (BAC, BCR, CrediSiman)
+- `frontend/src/lib/gmail.js` — cliente Gmail OAuth en browser (GIS)
+- `frontend/src/sync/index.js` — orquestador del sync
+- `frontend/src/hooks/useSync.js` — dispara sync on-open + throttle 60s
+- `frontend/src/pages/{Signup,Login,Unlock,RecoverAccount}.jsx`
 
-### Frontend (React)
-- `frontend/src/pages/Dashboard.jsx` — incluye botón SyncButton + hook useSyncButton
-- `frontend/src/hooks/useDashboard.js` — datos del dashboard via TanStack Query
-- `frontend/src/lib/supabase.js` — cliente Supabase + queries + categorización automática
+### Supabase
+- `supabase/migrations/*.sql` versionado (ver `supabase/README.md`)
+- RLS estricto: `auth.uid() = user_id` en cada tabla
 
-## Variables de entorno
+## Variables de entorno (Vercel)
 
-### Render (backend)
-| Variable | Descripción |
-|---|---|
-| `SUPABASE_URL` | URL de Supabase |
-| `SUPABASE_KEY` | Anon key de Supabase |
-| `HEADLESS` | `true` |
-| `GMAIL_TOKEN_JSON` | Contenido completo de token.json |
-| `GMAIL_CREDENTIALS_JSON` | Contenido completo de credentials.json |
-
-### Vercel (frontend)
 | Variable | Descripción |
 |---|---|
 | `VITE_SUPABASE_URL` | URL de Supabase |
 | `VITE_SUPABASE_KEY` | Anon key de Supabase |
-| `VITE_API_URL` | `https://finanzas-app-cm4j.onrender.com` |
+| `VITE_GOOGLE_CLIENT_ID` | OAuth client_id de Google Cloud (Web application) |
+
+**Render.com ya no se usa.** `VITE_API_URL` queda obsoleto.
 
 ## Base de datos (Supabase)
-Tabla `transacciones`:
-`id, banco, comercio, monto, moneda, fecha, tipo, tarjeta, estado, email_id (UNIQUE), categoria, creado_en`
+
+Esquema E2E — ver `supabase/migrations/*.sql`. Campos cifrados:
+`monto_cipher/nonce`, `comercio_cipher/nonce`, `tarjeta_cipher/nonce`,
+`notas_cipher/nonce`. Campos en claro (necesarios para agregados):
+`banco`, `fecha`, `moneda`, `tipo`, `categoria`, `estado`, `creado_en`.
+Detección de duplicados: `email_id_hash` = HMAC(emailId, dataKey) truncado.
 
 ## Bancos integrados
+
 | Clave | Remitente Gmail |
 |---|---|
 | BAC | notificacion@notificacionesbaccr.com |
@@ -71,23 +80,37 @@ Tabla `transacciones`:
 | CrediSiman | no-reply@simaninternet.net |
 
 ## Cómo correr localmente
-```bash
-# Backend
-cd finanzas-app
-venv\Scripts\activate        # Windows CMD
-python -m uvicorn main:app --reload
 
-# Frontend (otra terminal)
+```bash
 cd frontend
+npm install
 npm run dev
 ```
 
-## Decisiones técnicas importantes
-- **Render en vez de Railway**: Railway no detectaba Python correctamente por el frontend/package.json en el mismo repo. Render detecta Python sin problema.
-- **Dos ramas (master/main)**: Surgió por tener frontend y backend en el mismo repo con dos plataformas distintas.
-- **Lookback de 7 días**: `obtener_fecha_ultimo_email()` busca desde 7 días antes de la última transacción para no perder emails cuando `creado_en` es más reciente que la fecha real del email.
-- **UptimeRobot**: Pinguea `/health` cada 5 minutos para mantener el servidor de Render despierto (plan gratuito se duerme tras 15 min de inactividad).
+Solo frontend. Ya no hay backend Python que iniciar.
+
+## Decisiones técnicas importantes (v2.0)
+
+- **E2E client-side**: parseo y cifrado en el browser. El servidor (Supabase)
+  nunca ve plaintext. Promesa cumplida: "ni siquiera yo (owner del backend)
+  puedo ver tus datos".
+- **Sync on-open**: el usuario abre la PWA → `useSync` dispara sync
+  automáticamente (2-5s). Throttle de 60s. No usamos push notifications para
+  sync porque en iOS PWA Apple obliga a mostrar UI visible.
+- **Frase de recuperación BIP39**: única forma de recuperar acceso si el
+  usuario olvida el password. Generada al signup. Si la pierde + olvida
+  password → datos irrecuperables (es el costo del E2E).
+- **Argon2id puro JS** (`@noble/hashes`): funciona en iOS PWA Safari sin
+  bridge WASM problemático.
+- **Web Crypto API** para AES-GCM: nativo en todos los browsers modernos.
+- **Una sola rama (`main`)**: ya no hay split master/main porque desapareció
+  el backend.
 
 ## Problemas conocidos / pendientes
-- Los `errores` en el sync (campo `errores` en `/sync/status`) corresponden a emails que el parser no pudo extraer correctamente. Revisar si BAC cambió el formato de sus emails.
-- El frontend no tiene autenticación (Supabase RLS abierto).
+
+- Migración del schema legacy (single-user) al nuevo es destructiva sobre
+  columnas plaintext. Ver `supabase/README.md` para el procedimiento.
+- Falta UI para configurar Gmail OAuth la primera vez (botón "Conectar Gmail").
+  Por ahora se dispara implícitamente al primer sync.
+- Sin tests todavía. Prioridad alta agregar tests de `crypto/` con vectores
+  conocidos antes de invitar usuarios externos.
