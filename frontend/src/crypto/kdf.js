@@ -1,5 +1,15 @@
 import { argon2id } from 'hash-wasm'
 
+// Generates a random 32-byte master key (generated once at signup, never re-derived).
+export function generateMasterKeyBytes() {
+  return crypto.getRandomValues(new Uint8Array(32))
+}
+
+// Imports raw bytes as a non-extractable AES-GCM CryptoKey for data encryption.
+export async function importMasterKey(bytes) {
+  return crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt'])
+}
+
 // Argon2id parameters — OWASP recommended minimums.
 // m=64MB makes brute-force attacks expensive even on GPUs.
 const ARGON2_PARAMS = {

@@ -18,3 +18,16 @@ export async function decrypt(key, cipher, nonce) {
   const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, key, cipher)
   return new TextDecoder().decode(plainBuf)
 }
+
+// Encrypts raw bytes (e.g. a master key) — same as encrypt() but input/output are Uint8Array.
+export async function encryptBytes(key, bytes) {
+  const nonce = crypto.getRandomValues(new Uint8Array(12))
+  const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, bytes)
+  return { cipher: new Uint8Array(cipherBuf), nonce }
+}
+
+// Decrypts raw bytes encrypted with encryptBytes().
+export async function decryptBytes(key, cipher, nonce) {
+  const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, key, cipher)
+  return new Uint8Array(plainBuf)
+}

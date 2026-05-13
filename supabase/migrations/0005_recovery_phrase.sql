@@ -4,7 +4,8 @@
 
 create table if not exists recovery_phrases (
   user_id        uuid primary key references auth.users(id) on delete cascade,
-  phrase_hash    text not null,     -- BLAKE2b hash of the phrase for fast verification
+  phrase_hash    text not null,     -- SHA-256 hash of the phrase for fast verification
+  salt           bytea not null,    -- random salt used to derive recovery key from phrase
   encrypted_key  bytea not null,    -- master key encrypted with phrase-derived key
   key_nonce      bytea not null,
   created_at     timestamptz default now()

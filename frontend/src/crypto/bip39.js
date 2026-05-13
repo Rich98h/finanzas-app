@@ -1,5 +1,5 @@
 import { generateMnemonic as _generate, validateMnemonic, mnemonicToEntropy } from '@scure/bip39'
-import { wordlist } from '@scure/bip39/wordlists/english'
+import { wordlist } from '@scure/bip39/wordlists/english.js'
 import { deriveKey, generateSalt } from './kdf.js'
 
 // Generates a random 12-word BIP39 recovery phrase (128 bits of entropy).

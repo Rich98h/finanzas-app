@@ -4,6 +4,7 @@
 
 create table if not exists user_keys (
   user_id        uuid primary key references auth.users(id) on delete cascade,
+  salt           bytea not null,
   encrypted_key  bytea not null,
   key_nonce      bytea not null,
   created_at     timestamptz default now()
