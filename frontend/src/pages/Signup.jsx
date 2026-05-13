@@ -48,8 +48,13 @@ export default function Signup() {
     setCargando(true)
     setError('')
     try {
-      await signUp(email.trim(), password, mnemonic)
-      navigate('/', { replace: true })
+      const { confirmed } = await signUp(email.trim(), password, mnemonic)
+      if (confirmed) {
+        navigate('/', { replace: true })
+      } else {
+        // Email confirmation required — show instructions
+        setPaso(3)
+      }
     } catch (err) {
       setError(err.message || 'Error al crear la cuenta')
       setCargando(false)
@@ -65,12 +70,14 @@ export default function Signup() {
             <ShieldCheck size={28} color="white" />
           </div>
           <h1 className="text-title2 font-bold text-black dark:text-white">
-            {paso === 1 ? 'Crear cuenta' : 'Guarda tu frase'}
+            {paso === 1 ? 'Crear cuenta' : paso === 2 ? 'Guarda tu frase' : 'Casi listo'}
           </h1>
           <p className="text-subhead text-ios-gray mt-1">
             {paso === 1
               ? 'Tus datos son cifrados en tu dispositivo'
-              : 'Sin esta frase no podrás recuperar tu cuenta'}
+              : paso === 2
+              ? 'Sin esta frase no podrás recuperar tu cuenta'
+              : 'Un último paso'}
           </p>
         </div>
 
@@ -191,6 +198,23 @@ export default function Signup() {
             >
               {cargando ? 'Creando cuenta…' : 'Crear cuenta'}
             </button>
+          </div>
+        )}
+
+        {/* ── Paso 3: confirmar email ── */}
+        {paso === 3 && (
+          <div className="card p-5 text-center space-y-3">
+            <p className="text-title3 font-bold text-black dark:text-white">Revisa tu correo</p>
+            <p className="text-subhead text-ios-gray">
+              Te enviamos un enlace de confirmación a <strong>{email}</strong>.
+              Haz clic en él y luego inicia sesión.
+            </p>
+            <Link
+              to="/login"
+              className="block w-full py-3.5 rounded-xl bg-ios-blue text-white font-semibold text-body text-center"
+            >
+              Ir al inicio de sesión
+            </Link>
           </div>
         )}
 
