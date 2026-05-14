@@ -1,0 +1,39 @@
+{
+  "planPath": "docs/superpowers/plans/2026-05-13-security-overhaul.md",
+  "tasks": [
+    {
+      "id": 5,
+      "subject": "Task 0: Migration — change cipher columns from bytea to text",
+      "status": "pending",
+      "description": "**Goal:** Change the 6 cipher/nonce columns from `bytea` to `text` so PostgREST accepts base64 strings from the JavaScript crypto layer without encoding conflicts.\n\n**Files:**\n- Create: `supabase/migrations/0006_cipher_columns_text.sql`\n\n**Acceptance Criteria:**\n- [ ] All six cipher/nonce columns are `text` type in Supabase\n- [ ] Manual SQL run in Supabase SQL Editor completed\n\n**Verify:** Supabase dashboard → Table Editor → transacciones → click `monto_cipher` column → Type shows `text`\n\n```json:metadata\n{\"files\": [\"supabase/migrations/0006_cipher_columns_text.sql\"], \"verifyCommand\": \"manual: check column type in Supabase Table Editor\", \"acceptanceCriteria\": [\"monto_cipher is text type\", \"monto_nonce is text type\", \"comercio_cipher is text type\", \"comercio_nonce is text type\", \"tarjeta_cipher is text type\", \"tarjeta_nonce is text type\"]}\n```"
+    },
+    {
+      "id": 6,
+      "subject": "Task 1: Backend — JWT auth, CORS, user_id, email_id_hash",
+      "status": "pending",
+      "description": "**Goal:** `/sync` rejects requests without a valid Supabase JWT; every inserted row carries the caller's `user_id`; CORS is restricted to the Vercel frontend; Gmail message IDs are stored only as SHA-256 hashes.\n\n**Files:**\n- Modify: `requirements.txt`\n- Modify: `main.py`\n- Modify: `sincronizar.py`\n- Modify: `base_datos.py`\n- Create: `tests/__init__.py`\n- Create: `tests/test_auth.py`\n\n**Acceptance Criteria:**\n- [ ] POST /sync without auth returns 401\n- [ ] POST /sync with bad token returns 401\n- [ ] POST /sync with valid token returns 200\n- [ ] Rows get user_id set\n- [ ] CORS restricted to Vercel URL\n\n**Verify:** `python -m pytest tests/test_auth.py -v` → 3 passed\n\n```json:metadata\n{\"files\": [\"requirements.txt\", \"main.py\", \"sincronizar.py\", \"base_datos.py\", \"tests/__init__.py\", \"tests/test_auth.py\"], \"verifyCommand\": \"python -m pytest tests/test_auth.py -v\", \"acceptanceCriteria\": [\"POST /sync without auth returns 401\", \"POST /sync with bad token returns 401\", \"POST /sync with valid token returns 200\", \"rows get user_id set\", \"CORS restricted to Vercel URL\"]}\n```"
+    },
+    {
+      "id": 7,
+      "subject": "Task 2: Frontend — send JWT header with sync request",
+      "status": "pending",
+      "blockedBy": [6],
+      "description": "**Goal:** The `useSyncButton` hook sends the Supabase session token in the `Authorization` header when triggering a sync.\n\n**Files:**\n- Modify: `frontend/src/pages/Dashboard.jsx`\n\n**Acceptance Criteria:**\n- [ ] POST /sync includes Authorization Bearer token\n- [ ] Missing session shows error state\n\n**Verify:** DevTools → Network → POST /sync → Authorization: Bearer eyJ... present\n\n```json:metadata\n{\"files\": [\"frontend/src/pages/Dashboard.jsx\"], \"verifyCommand\": \"manual: DevTools Network tab\", \"acceptanceCriteria\": [\"POST /sync includes Authorization Bearer token\", \"missing session shows error state\"]}\n```"
+    },
+    {
+      "id": 8,
+      "subject": "Task 3: Frontend — post-sync and login encryption pass",
+      "status": "pending",
+      "blockedBy": [7],
+      "description": "**Goal:** After sync and on login, the frontend encrypts any plaintext rows using the in-memory master key, then nulls the plaintext columns.\n\n**Files:**\n- Modify: `frontend/src/lib/supabase.js`\n- Modify: `frontend/src/pages/Dashboard.jsx`\n- Modify: `frontend/src/components/RequireUnlocked.jsx`\n\n**Acceptance Criteria:**\n- [ ] New rows have null monto/comercio/tarjeta and base64 cipher values after sync\n- [ ] Existing plaintext rows encrypted on login\n- [ ] encryptPendingRows not called without master key\n\n**Verify:** Supabase Table Editor after sync — monto null, monto_cipher non-null\n\n```json:metadata\n{\"files\": [\"frontend/src/lib/supabase.js\", \"frontend/src/pages/Dashboard.jsx\", \"frontend/src/components/RequireUnlocked.jsx\"], \"verifyCommand\": \"manual: Supabase Table Editor after sync\", \"acceptanceCriteria\": [\"new rows have null plaintext columns after sync\", \"cipher columns contain base64 data\", \"encryption runs on login\"]}\n```"
+    },
+    {
+      "id": 9,
+      "subject": "Task 4: Frontend — read cipher columns, client-side decrypt and search",
+      "status": "pending",
+      "blockedBy": [8, 5],
+      "description": "**Goal:** fetchTransacciones selects cipher columns, decrypts in the browser, and filters by comercio client-side. Remove categorizarTodas.\n\n**Files:**\n- Modify: `frontend/src/lib/supabase.js`\n- Modify: `frontend/src/hooks/useTransacciones.js`\n- Modify: `frontend/src/hooks/useDashboard.js`\n\n**Acceptance Criteria:**\n- [ ] Supabase query selects cipher columns not plaintext monto/comercio/tarjeta\n- [ ] UI shows correct amounts and merchant names\n- [ ] Search filter works on decrypted values\n- [ ] Dashboard charts show correct data\n\n**Verify:** DevTools Network response has monto_cipher not monto; UI shows correct values\n\n```json:metadata\n{\"files\": [\"frontend/src/lib/supabase.js\", \"frontend/src/hooks/useTransacciones.js\", \"frontend/src/hooks/useDashboard.js\"], \"verifyCommand\": \"manual: DevTools Network + visual UI check\", \"acceptanceCriteria\": [\"Supabase query selects cipher columns not plaintext\", \"UI shows correct amounts and names\", \"search works\", \"charts show correct data\"]}\n```"
+    }
+  ],
+  "lastUpdated": "2026-05-13T00:00:00Z"
+}
