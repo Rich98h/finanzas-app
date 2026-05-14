@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { supabase } from '../lib/supabase'
 import { useDashboard } from '../hooks/useDashboard'
 import { SkeletonCard, SkeletonChart } from '../components/SkeletonCard'
 import DonutChart from '../components/charts/DonutChart'
@@ -59,14 +60,22 @@ function useSyncButton() {
     if (estado === 'syncing') return
     setEstado('syncing')
     try {
-      const res = await fetch(`${API_URL}/sync`, { method: 'POST' })
-      const data = await res.json()
-      if (data.status === 'en_progreso') {
-        // Ya estaba corriendo, solo polleamos
-        iniciarPoll()
-      } else {
-        iniciarPoll()
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) {
+        setEstado('error')
+        setTimeout(() => setEstado('idle'), 3000)
+        return
       }
+      const res = await fetch(`${API_URL}/sync`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${session.access_token}` },
+      })
+      if (!res.ok) {
+        setEstado('error')
+        setTimeout(() => setEstado('idle'), 3000)
+        return
+      }
+      iniciarPoll()
     } catch {
       setEstado('error')
       setTimeout(() => setEstado('idle'), 3000)
