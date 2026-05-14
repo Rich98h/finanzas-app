@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { supabase } from '../lib/supabase'
+import { supabase, encryptPendingRows } from '../lib/supabase'
+import { getMasterKey } from '../crypto/keys'
 import { useDashboard } from '../hooks/useDashboard'
 import { SkeletonCard, SkeletonChart } from '../components/SkeletonCard'
 import DonutChart from '../components/charts/DonutChart'
@@ -43,6 +44,7 @@ function useSyncButton() {
             setUltimaSync(ahora)
             localStorage.setItem('ultima_sync', ahora.toISOString())
             setEstado('done')
+            encryptPendingRows(getMasterKey()).catch(console.error)
             // Refrescar datos del dashboard automáticamente
             queryClient.invalidateQueries({ queryKey: ['transacciones'] })
           }

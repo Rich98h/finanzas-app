@@ -1,9 +1,13 @@
+import { useEffect } from 'react'
 import { Navigate } from 'react-router-dom'
-import { isUnlocked } from '../crypto/keys.js'
+import { isUnlocked, getMasterKey } from '../crypto/keys.js'
+import { encryptPendingRows } from '../lib/supabase.js'
 
-// Blocks users whose master key is not in memory (e.g. after a page refresh).
-// They have a valid Supabase session but need to log in again to restore the key.
 export default function RequireUnlocked({ children }) {
+  useEffect(() => {
+    encryptPendingRows(getMasterKey()).catch(console.error)
+  }, [])
+
   if (!isUnlocked()) return <Navigate to="/login" state={{ motivo: 'sesion_expirada' }} replace />
   return children
 }

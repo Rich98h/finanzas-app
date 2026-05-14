@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { encryptTransaction } from '../crypto/encrypted-fields.js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseKey = import.meta.env.VITE_SUPABASE_KEY
@@ -205,4 +206,38 @@ export async function fetchBancos() {
     .limit(10000)
   if (error) throw error
   return [...new Set((data || []).map(r => r.banco).filter(Boolean))].sort()
+}
+
+export async function encryptPendingRows(masterKey) {
+  if (!masterKey) return 0
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return 0
+
+  const { data: rows, error } = await supabase
+    .from('transacciones')
+    .select('id, monto, comercio, tarjeta')
+    .eq('user_id', user.id)
+    .is('monto_cipher', null)
+    .limit(500)
+
+  if (error || !rows?.length) return 0
+
+  let count = 0
+  for (const row of rows) {
+    try {
+      const encrypted = await encryptTransaction(masterKey, {
+        monto:    row.monto    ?? 0,
+        comercio: row.comercio ?? '',
+        tarjeta:  row.tarjeta  ?? '',
+      })
+      await supabase
+        .from('transacciones')
+        .update({ ...encrypted, monto: null, comercio: null, tarjeta: null })
+        .eq('id', row.id)
+      count++
+    } catch (e) {
+      console.error('[encryptPendingRows] failed on row', row.id, e)
+    }
+  }
+  return count
 }
