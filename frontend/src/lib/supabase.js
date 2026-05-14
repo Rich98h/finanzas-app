@@ -129,11 +129,10 @@ export async function fetchTransacciones({ mes, banco, moneda, tipo, categoria, 
   // Decrypt sensitive fields using the in-memory master key
   if (masterKey) {
     rows = await Promise.all(
-      rows.map(row =>
-        row.monto_cipher
-          ? decryptTransaction(masterKey, row)
-          : row
-      )
+      rows.map(row => {
+        const fullyEncrypted = row.monto_cipher && row.comercio_cipher && row.tarjeta_cipher
+        return fullyEncrypted ? decryptTransaction(masterKey, row) : row
+      })
     )
   }
 
@@ -219,6 +218,8 @@ export async function encryptPendingRows(masterKey) {
 
   let count = 0
   for (const row of rows) {
+    // Skip rows where plaintext is already gone (already encrypted or empty)
+    if (row.monto == null && row.comercio == null && row.tarjeta == null) continue
     try {
       const encrypted = await encryptTransaction(masterKey, {
         monto:    row.monto    ?? 0,

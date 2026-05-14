@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { fetchTransacciones, fetchBancos, updateTransaccion, categorizarAutomatico } from '../lib/supabase'
-import { getMasterKey } from '../crypto/keys'
+import { getMasterKey, isUnlocked } from '../crypto/keys'
 import { useToast } from './useToast'
 
 function getMesActual() {
@@ -22,7 +22,7 @@ export function useTransacciones() {
     busqueda: '',
   })
 
-  const queryKey = ['transacciones-lista', filtros]
+  const queryKey = ['transacciones-lista', filtros, isUnlocked()]
 
   const { data: transacciones = [], isLoading, refetch } = useQuery({
     queryKey,
