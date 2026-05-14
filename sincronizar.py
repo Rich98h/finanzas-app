@@ -4,7 +4,7 @@ from leer_emails import obtener_emails_bancarios
 from parsers import parsear_bac, parsear_bac_sinpe, parsear_bcr, parsear_bcr_debito, parsear_bcr_sinpe, parsear_credisiman, decodificar_contenido
 from base_datos import guardar_transaccion, obtener_fecha_ultimo_email
 
-def sincronizar():
+def sincronizar(user_id=None):
     """
     Función principal que:
     1. Lee los emails de los tres bancos
@@ -70,7 +70,7 @@ def sincronizar():
             continue
 
         # Intentamos guardar en la base de datos
-        resultado = guardar_transaccion(transaccion, email_id)
+        resultado = guardar_transaccion(transaccion, email_id, user_id)
 
         if resultado:
             guardados += 1

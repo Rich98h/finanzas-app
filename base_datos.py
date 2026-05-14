@@ -1,4 +1,5 @@
 import os
+import hashlib
 from supabase import create_client
 from dotenv import load_dotenv
 from categorizador import categorizar
@@ -16,44 +17,38 @@ SUPABASE_KEY = os.getenv('SUPABASE_KEY')
 # para hablar con la base de datos
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-def guardar_transaccion(transaccion, email_id):
-    """
-    Guarda una transacción en la base de datos.
-    El email_id evita guardar la misma transacción dos veces.
-    """
+def _hash_email_id(email_id: str) -> str:
+    """SHA-256 of the Gmail message ID — used for dedup without storing plaintext IDs."""
+    return hashlib.sha256(email_id.encode()).hexdigest()
+
+
+def guardar_transaccion(transaccion, email_id, user_id=None):
     try:
-        # Auto-categorizamos por palabra clave en el comercio.
-        # Si no matchea ninguna regla, se guarda como 'Otros' (no como 'Sin categoría'),
-        # así aparece en la app desde el primer momento.
         tipo = transaccion.get('tipo', 'COMPRA')
         categoria = categorizar(transaccion.get('comercio', ''), tipo)
 
-        # Armamos el diccionario con los datos a guardar
-        # Esto se llama "registro" o "fila" en términos de base de datos
         registro = {
-            'banco': transaccion['banco'],
-            'comercio': transaccion['comercio'],
-            'monto': float(transaccion['monto']) if transaccion['monto'] != 'N/A' else 0,
-            'moneda': transaccion['moneda'],
-            'fecha': transaccion['fecha'],
-            'tipo': tipo,
-            'tarjeta': transaccion.get('tarjeta', 'N/A'),
-            'estado': transaccion.get('estado', 'Aprobada'),
-            'email_id': email_id,
-            'categoria': categoria,
+            'banco':          transaccion['banco'],
+            'comercio':       transaccion['comercio'],
+            'monto':          float(transaccion['monto']) if transaccion['monto'] != 'N/A' else 0,
+            'moneda':         transaccion['moneda'],
+            'fecha':          transaccion['fecha'],
+            'tipo':           tipo,
+            'tarjeta':        transaccion.get('tarjeta', 'N/A'),
+            'estado':         transaccion.get('estado', 'Aprobada'),
+            'email_id':       None,
+            'email_id_hash':  _hash_email_id(email_id),
+            'categoria':      categoria,
         }
-        
-        # .table('transacciones') indica en qué tabla guardar
-        # .insert(registro) inserta el registro
-        # .execute() ejecuta la operación
-        resultado = supabase.table('transacciones').insert(registro).execute()
+        if user_id:
+            registro['user_id'] = user_id
+
+        supabase.table('transacciones').insert(registro).execute()
         return True
-    
+
     except Exception as e:
-        # Si el email_id ya existe (transacción duplicada), Supabase
-        # lanza un error. Lo capturamos y retornamos False silenciosamente.
         if 'duplicate' in str(e).lower() or 'unique' in str(e).lower():
-            return False  # Ya existía, no es un error real
+            return False
         print(f"Error al guardar: {e}")
         return False
 
