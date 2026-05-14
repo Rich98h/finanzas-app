@@ -54,3 +54,20 @@ def test_sync_with_valid_token_returns_200():
         )
     assert response.status_code == 200
     assert response.json()["status"] in ("iniciado", "en_progreso")
+
+
+def test_sync_with_correctly_signed_token_returns_200():
+    """Verifies the actual JWT validation path with a real signed token."""
+    from jose import jwt as jose_jwt
+    secret = os.environ["SUPABASE_JWT_SECRET"]
+    token = jose_jwt.encode(
+        {"sub": "00000000-0000-0000-0000-000000000001", "aud": "authenticated"},
+        secret,
+        algorithm="HS256",
+    )
+    with patch("main._run_sync"):
+        response = client.post(
+            "/sync",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+    assert response.status_code == 200

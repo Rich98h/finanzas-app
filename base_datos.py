@@ -23,6 +23,11 @@ def _hash_email_id(email_id: str) -> str:
 
 
 def guardar_transaccion(transaccion, email_id, user_id=None):
+    """
+    Guarda una transacción en la base de datos.
+    Usa email_id_hash (SHA-256) para detectar duplicados sin guardar el ID en texto claro.
+    user_id asocia la fila al usuario que disparó el sync; None para syncs programados.
+    """
     try:
         tipo = transaccion.get('tipo', 'COMPRA')
         categoria = categorizar(transaccion.get('comercio', ''), tipo)

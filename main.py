@@ -50,12 +50,12 @@ def _decode_jwt(token: str) -> str:
             algorithms=["HS256"],
             audience="authenticated",
         )
-        user_id = payload.get("sub")
-        if not user_id:
-            raise HTTPException(status_code=401, detail="Token missing sub claim")
-        return user_id
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
+    user_id = payload.get("sub")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Token missing sub claim")
+    return user_id
 
 
 def _run_sync(user_id=None):
@@ -85,6 +85,8 @@ scheduler = BackgroundScheduler(timezone="America/Costa_Rica")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if not SUPABASE_JWT_SECRET or len(SUPABASE_JWT_SECRET) < 32:
+        raise RuntimeError("SUPABASE_JWT_SECRET is not set or too short — refusing to start")
     _preparar_credenciales()
     scheduler.add_job(lambda: _run_sync(None), "interval", hours=6,
                       id="sync_periodico", replace_existing=True)
@@ -101,6 +103,7 @@ app = FastAPI(title="Finanzas Sync API", version="1.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_URL],
+    allow_credentials=True,
     allow_methods=["GET", "POST"],
     allow_headers=["Authorization", "Content-Type", "apikey", "X-Client-Info"],
 )
@@ -135,6 +138,6 @@ async def trigger_sync(authorization: str = Header(None)):
     if _sync_state["en_progreso"]:
         return {"status": "en_progreso", "message": "Ya hay una sincronización en curso."}
 
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     loop.run_in_executor(None, _run_sync, user_id)
     return {"status": "iniciado", "message": "Sincronización iniciada."}
