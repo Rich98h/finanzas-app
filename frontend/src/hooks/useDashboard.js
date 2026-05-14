@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { fetchTransaccionesMes, getTipoCambio, CATEGORIA_COLORES, parseFecha } from '../lib/supabase'
+import { getMasterKey } from '../crypto/keys'
 
 function getMesStr(offset = 0) {
   const d = new Date()
@@ -92,13 +93,13 @@ export function useDashboard() {
 
   const { data: txActual = [], isLoading: loadingActual } = useQuery({
     queryKey: ['transacciones', mesActual],
-    queryFn: () => fetchTransaccionesMes(mesActual),
+    queryFn: () => fetchTransaccionesMes(mesActual, getMasterKey()),
     staleTime: 1000 * 60 * 5,
   })
 
   const { data: txAnterior = [], isLoading: loadingAnterior } = useQuery({
     queryKey: ['transacciones', mesAnterior],
-    queryFn: () => fetchTransaccionesMes(mesAnterior),
+    queryFn: () => fetchTransaccionesMes(mesAnterior, getMasterKey()),
     staleTime: 1000 * 60 * 5,
   })
 

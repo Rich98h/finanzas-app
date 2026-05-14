@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { fetchTransacciones, fetchBancos, updateTransaccion, categorizarAutomatico } from '../lib/supabase'
+import { getMasterKey } from '../crypto/keys'
 import { useToast } from './useToast'
 
 function getMesActual() {
@@ -25,7 +26,7 @@ export function useTransacciones() {
 
   const { data: transacciones = [], isLoading, refetch } = useQuery({
     queryKey,
-    queryFn: () => fetchTransacciones(filtros),
+    queryFn: () => fetchTransacciones(filtros, getMasterKey()),
     staleTime: 1000 * 60 * 2,
   })
 

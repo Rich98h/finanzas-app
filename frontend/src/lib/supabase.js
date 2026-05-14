@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { encryptTransaction } from '../crypto/encrypted-fields.js'
+import { encryptTransaction, decryptTransaction } from '../crypto/encrypted-fields.js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseKey = import.meta.env.VITE_SUPABASE_KEY
@@ -103,29 +103,47 @@ export function parseFecha(fechaStr) {
 }
 
 // ─── Queries Supabase ─────────────────────────────────────────────────────
-export async function fetchTransacciones({ mes, banco, moneda, tipo, categoria, busqueda } = {}) {
-  // IMPORTANTE: Supabase tiene un default limit de 1000 filas por query.
-  // Ordenamos por creado_en DESC y aumentamos el límite para asegurar
-  // que las transacciones más recientes siempre se incluyan.
+export async function fetchTransacciones({ mes, banco, moneda, tipo, categoria, busqueda } = {}, masterKey = null) {
   let q = supabase
     .from('transacciones')
-    .select('*')
+    .select([
+      'id', 'banco', 'moneda', 'fecha', 'tipo', 'estado', 'categoria',
+      'creado_en', 'user_id',
+      'monto_cipher', 'monto_nonce',
+      'comercio_cipher', 'comercio_nonce',
+      'tarjeta_cipher', 'tarjeta_nonce',
+    ].join(','))
     .order('creado_en', { ascending: false })
     .limit(10000)
 
-  // Los filtros de columna exacta siguen funcionando en la DB
-  if (banco) q = q.eq('banco', banco)
-  if (moneda) q = q.eq('moneda', moneda)
-  if (tipo) q = q.eq('tipo', tipo)
+  if (banco)     q = q.eq('banco', banco)
+  if (moneda)    q = q.eq('moneda', moneda)
+  if (tipo)      q = q.eq('tipo', tipo)
   if (categoria) q = q.eq('categoria', categoria)
-  if (busqueda) q = q.ilike('comercio', `%${busqueda}%`)
 
   const { data, error } = await q
   if (error) throw error
 
   let rows = data || []
 
-  // Filtro de mes en cliente porque fecha está en formato texto (DD/MM/YYYY o "Abr 11, 2026, ...")
+  // Decrypt sensitive fields using the in-memory master key
+  if (masterKey) {
+    rows = await Promise.all(
+      rows.map(row =>
+        row.monto_cipher
+          ? decryptTransaction(masterKey, row)
+          : row
+      )
+    )
+  }
+
+  // Client-side search on decrypted comercio (replaces DB-level ilike)
+  if (busqueda) {
+    const term = busqueda.toLowerCase()
+    rows = rows.filter(r => (r.comercio || '').toLowerCase().includes(term))
+  }
+
+  // Client-side month filter (fecha stored as formatted text, not a DB date)
   if (mes) {
     const [year, month] = mes.split('-').map(Number)
     rows = rows.filter(row => {
@@ -135,7 +153,6 @@ export async function fetchTransacciones({ mes, banco, moneda, tipo, categoria, 
     })
   }
 
-  // Ordenar por fecha descendente en cliente
   rows.sort((a, b) => {
     const da = parseFecha(a.fecha)
     const db = parseFecha(b.fecha)
@@ -148,8 +165,8 @@ export async function fetchTransacciones({ mes, banco, moneda, tipo, categoria, 
   return rows
 }
 
-export async function fetchTransaccionesMes(mesStr) {
-  return fetchTransacciones({ mes: mesStr })
+export async function fetchTransaccionesMes(mesStr, masterKey = null) {
+  return fetchTransacciones({ mes: mesStr }, masterKey)
 }
 
 export async function updateTransaccion(id, campos) {
@@ -176,28 +193,6 @@ export async function updateTransaccionesBatch(ids, categoria) {
   return data
 }
 
-export async function categorizarTodas() {
-  const { data, error } = await supabase
-    .from('transacciones')
-    .select('id, comercio')
-    .eq('categoria', 'Sin categoría')
-    .limit(10000)
-  if (error) throw error
-  if (!data || data.length === 0) return 0
-
-  const updates = data.map(tx => ({
-    id: tx.id,
-    categoria: categorizarAutomatico(tx.comercio),
-  }))
-
-  for (const upd of updates) {
-    await supabase
-      .from('transacciones')
-      .update({ categoria: upd.categoria })
-      .eq('id', upd.id)
-  }
-  return updates.length
-}
 
 export async function fetchBancos() {
   const { data, error } = await supabase
