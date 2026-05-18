@@ -58,6 +58,8 @@ def guardar_transaccion(transaccion, email_id, user_id=None):
     Guarda una transacción en la base de datos.
     Usa email_id_hash (SHA-256) para detectar duplicados sin guardar el ID en texto claro.
     user_id asocia la fila al usuario que disparó el sync; None para syncs programados.
+
+    Retorna: 'guardado' | 'duplicado' | 'error'
     """
     try:
         tipo = transaccion.get('tipo', 'COMPRA')
@@ -73,20 +75,21 @@ def guardar_transaccion(transaccion, email_id, user_id=None):
             'tarjeta':        transaccion.get('tarjeta', 'N/A'),
             'estado':         transaccion.get('estado', 'Aprobada'),
             'email_id':       None,
-            'email_id_hash':  _hash_email_id(email_id),
+            'email_id_hash':  hash_email_id(email_id),
             'categoria':      categoria,
         }
         if user_id:
             registro['user_id'] = user_id
 
         supabase.table('transacciones').insert(registro).execute()
-        return True
+        return 'guardado'
 
     except Exception as e:
-        if 'duplicate' in str(e).lower() or 'unique' in str(e).lower():
-            return False
+        msg = str(e).lower()
+        if 'duplicate' in msg or 'unique' in msg:
+            return 'duplicado'
         print(f"Error al guardar: {e}")
-        return False
+        return 'error'
 
 def obtener_fecha_ultimo_email():
     """

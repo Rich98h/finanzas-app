@@ -75,12 +75,15 @@ def sincronizar(user_id=None):
         # Intentamos guardar en la base de datos
         resultado = guardar_transaccion(transaccion, email_id, user_id)
 
-        if resultado:
+        if resultado == 'guardado':
             guardados += 1
             print(f"  ✓ [{banco}] {transaccion['comercio']} — {transaccion['moneda']} {transaccion['monto']} (fecha: {transaccion.get('fecha','?')})")
-        else:
+        elif resultado == 'duplicado':
             duplicados += 1
             print(f"  = [{banco}] {transaccion['comercio']} — {transaccion['moneda']} {transaccion['monto']} (fecha: {transaccion.get('fecha','?')}) [dup]")
+        else:
+            errores += 1
+            print(f"  ✗ [{banco}] {transaccion['comercio']} — {transaccion['moneda']} {transaccion['monto']} (fecha: {transaccion.get('fecha','?')}) [error de insert]")
 
     print(f"\nSincronización completada:")
     print(f"  Guardados  : {guardados}")
