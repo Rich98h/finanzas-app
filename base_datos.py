@@ -17,9 +17,40 @@ SUPABASE_KEY = os.getenv('SUPABASE_KEY')
 # para hablar con la base de datos
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-def _hash_email_id(email_id: str) -> str:
+def hash_email_id(email_id: str) -> str:
     """SHA-256 of the Gmail message ID — used for dedup without storing plaintext IDs."""
     return hashlib.sha256(email_id.encode()).hexdigest()
+
+_hash_email_id = hash_email_id  # alias para retrocompatibilidad
+
+
+def obtener_email_hashes_existentes() -> set:
+    """
+    Trae todos los email_id_hash ya guardados en DB.
+    Sirve para skipear `messages.get` de emails que ya conocemos
+    (la optimización principal del sync: 1700 round-trips → ~0).
+    Si falla la query, retorna set vacío y el sync sigue (más lento).
+    """
+    todos = set()
+    try:
+        offset = 0
+        page = 1000
+        while True:
+            result = supabase.table('transacciones') \
+                .select('email_id_hash') \
+                .range(offset, offset + page - 1) \
+                .execute()
+            data = result.data or []
+            for row in data:
+                h = row.get('email_id_hash')
+                if h:
+                    todos.add(h)
+            if len(data) < page:
+                break
+            offset += page
+    except Exception as e:
+        print(f"Aviso: no se pudieron precargar hashes existentes: {e}")
+    return todos
 
 
 def guardar_transaccion(transaccion, email_id, user_id=None):

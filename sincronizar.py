@@ -2,7 +2,7 @@ import re
 from bs4 import BeautifulSoup
 from leer_emails import obtener_emails_bancarios
 from parsers import parsear_bac, parsear_bac_sinpe, parsear_bcr, parsear_bcr_debito, parsear_bcr_sinpe, parsear_credisiman, decodificar_contenido
-from base_datos import guardar_transaccion, obtener_fecha_ultimo_email
+from base_datos import guardar_transaccion, obtener_fecha_ultimo_email, obtener_email_hashes_existentes
 
 def sincronizar(user_id=None):
     """
@@ -14,9 +14,12 @@ def sincronizar(user_id=None):
     print("Iniciando sincronización...\n")
 
     fecha_inicio = obtener_fecha_ultimo_email()
-    print(f"Buscando emails nuevos desde: {fecha_inicio}\n")
+    print(f"Buscando emails nuevos desde: {fecha_inicio}")
 
-    emails = obtener_emails_bancarios(fecha_inicio)
+    hashes_existentes = obtener_email_hashes_existentes()
+    print(f"Emails ya guardados en DB: {len(hashes_existentes)}\n")
+
+    emails = obtener_emails_bancarios(fecha_inicio, hashes_existentes)
 
     guardados = 0
     duplicados = 0

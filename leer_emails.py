@@ -1,4 +1,5 @@
 from gmail_connect import conectar_gmail
+from base_datos import hash_email_id
 import base64
 
 BANCOS = {
@@ -13,26 +14,36 @@ BANCOS = {
 # Fecha desde la cual queremos traer emails
 FECHA_INICIO = '2025/01/01'
 
-def obtener_emails_bancarios(fecha_inicio=None):
+def obtener_emails_bancarios(fecha_inicio=None, hashes_existentes=None):
     """
     Busca en Gmail todos los emails de los bancos desde fecha_inicio hasta hoy.
     Si no se pasa fecha_inicio, usa la constante FECHA_INICIO (2025/01/01).
     Maneja paginación para traer más de 100 emails.
+
+    `hashes_existentes`: set de email_id_hash ya en DB. Si se pasa, skippea
+    el `messages.get` para IDs cuyo hash ya conocemos — esto es la optimización
+    clave que convierte ~1700 round-trips a Gmail en solo los emails realmente
+    nuevos. Si es None, descarga todo (comportamiento original).
     """
     if fecha_inicio is None:
         fecha_inicio = FECHA_INICIO
+    if hashes_existentes is None:
+        hashes_existentes = set()
 
     servicio = conectar_gmail()
     todos_los_emails = []
+    total_skippeados = 0
 
     for nombre, remitente in BANCOS.items():
         print(f"Buscando emails de {nombre} desde {fecha_inicio}...")
 
         # El parámetro "after" filtra emails desde esa fecha
         query = f'from:{remitente} after:{fecha_inicio}'
-        
+
         page_token = None  # Token para la siguiente página
         total = 0
+        nuevos = 0
+        skippeados = 0
 
         # Bucle de paginación — sigue pidiendo páginas hasta que no haya más
         while True:
@@ -55,6 +66,11 @@ def obtener_emails_bancarios(fecha_inicio=None):
             total += len(mensajes)
 
             for mensaje in mensajes:
+                # Skip emails que ya tenemos en DB (sin descargar el cuerpo)
+                if hash_email_id(mensaje['id']) in hashes_existentes:
+                    skippeados += 1
+                    continue
+
                 email_completo = servicio.users().messages().get(
                     userId='me',
                     id=mensaje['id'],
@@ -73,6 +89,7 @@ def obtener_emails_bancarios(fecha_inicio=None):
                     'asunto': asunto,
                     'datos_crudos': email_completo
                 })
+                nuevos += 1
 
             # Si hay nextPageToken, hay más emails — pedimos la siguiente página
             # Si no hay, terminamos el bucle
@@ -80,6 +97,10 @@ def obtener_emails_bancarios(fecha_inicio=None):
             if not page_token:
                 break
 
-        print(f"  Total encontrados: {total}")
+        total_skippeados += skippeados
+        print(f"  Total encontrados: {total} (nuevos: {nuevos}, ya en DB: {skippeados})")
+
+    if total_skippeados:
+        print(f"\nOptimización: {total_skippeados} emails skippeados sin descargar.")
 
     return todos_los_emails
