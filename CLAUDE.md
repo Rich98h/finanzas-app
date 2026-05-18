@@ -44,7 +44,8 @@ GitHub (Rich98h/finanzas-app)
 | Variable | Descripción |
 |---|---|
 | `SUPABASE_URL` | URL de Supabase |
-| `SUPABASE_KEY` | Anon key de Supabase |
+| `SUPABASE_KEY` | **`service_role` key** de Supabase (NO el anon key). Necesario para bypasear RLS en inserts del scheduler y de syncs API. Nunca exponer al frontend. |
+| `SUPABASE_JWT_SECRET` | Legacy HS256 secret (opcional si se valida vía JWKS con SUPABASE_URL) |
 | `HEADLESS` | `true` |
 | `GMAIL_TOKEN_JSON` | Contenido completo de token.json |
 | `GMAIL_CREDENTIALS_JSON` | Contenido completo de credentials.json |
@@ -53,12 +54,25 @@ GitHub (Rich98h/finanzas-app)
 | Variable | Descripción |
 |---|---|
 | `VITE_SUPABASE_URL` | URL de Supabase |
-| `VITE_SUPABASE_KEY` | Anon key de Supabase |
+| `VITE_SUPABASE_KEY` | Anon key (publishable) de Supabase |
 | `VITE_API_URL` | `https://finanzas-app-cm4j.onrender.com` |
 
 ## Base de datos (Supabase)
-Tabla `transacciones`:
-`id, banco, comercio, monto, moneda, fecha, tipo, tarjeta, estado, email_id (UNIQUE), categoria, creado_en`
+Tabla `transacciones` (campos relevantes):
+`id, banco, comercio, monto, moneda, fecha, tipo, tarjeta, estado, categoria, creado_en, user_id, excluido, email_id, email_id_hash, monto_cipher/nonce, comercio_cipher/nonce, tarjeta_cipher/nonce`
+
+- **RLS habilitado** en `transacciones`, `budgets`, `user_keys`, `recovery_phrases`: policy `auth.uid() = user_id` para SELECT/INSERT/UPDATE/DELETE.
+- **Dedup**: UNIQUE en `email_id_hash` (SHA-256 del Gmail message ID). Filas viejas también tienen `email_id` con plaintext del ID — eso es legacy. Nuevos inserts dejan `email_id=NULL` y solo poblan el hash.
+- **Encriptación client-side**: `monto`, `comercio`, `tarjeta` se almacenan en columnas `*_cipher` + `*_nonce` (AES-GCM con master key derivada de password). Las columnas plaintext se setean a NULL después de encriptar.
+- **PostgREST cap**: el endpoint REST devuelve máximo 1000 filas por request sin importar `.limit()`. Queries que necesiten más deben paginar con `.range()`.
+
+## React Query: keys que invalidar después de un sync
+| Página | Key |
+|---|---|
+| Dashboard | `['transacciones', mes, isUnlocked()]` |
+| Transacciones | `['transacciones-lista', filtros, isUnlocked()]` |
+
+Cualquier mutación que afecte transacciones debe invalidar AMBOS prefixes (`['transacciones']` y `['transacciones-lista']`).
 
 ## Bancos integrados
 | Clave | Remitente Gmail |
@@ -89,5 +103,7 @@ npm run dev
 - **UptimeRobot**: Pinguea `/health` cada 5 minutos para mantener el servidor de Render despierto (plan gratuito se duerme tras 15 min de inactividad).
 
 ## Problemas conocidos / pendientes
-- Los `errores` en el sync (campo `errores` en `/sync/status`) corresponden a emails que el parser no pudo extraer correctamente. Revisar si BAC cambió el formato de sus emails.
-- El frontend no tiene autenticación (Supabase RLS abierto).
+- Los `errores` en el sync (campo `errores` en `/sync/status`) corresponden a emails que el parser no pudo extraer correctamente O a errores reales de insert (RLS, NULL constraints, etc.). El sincronizar.py ahora distingue duplicados de errores correctamente.
+- No hay i18n: toda la UI está en español hardcodeado.
+- No hay flujo de onboarding para usuarios nuevos.
+- Service worker (Workbox) NO debe cachear rutas de Supabase — stripea headers (incluido `apikey`) al reconstruir requests. Mantener `runtimeCaching` solo para APIs externas tipo BCCR.
