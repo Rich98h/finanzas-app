@@ -1,53 +1,35 @@
 import os
 import json
 import time
-import asyncio
+import datetime as dt
 import urllib.request
-from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 from threading import Lock
 
 from fastapi import FastAPI, HTTPException, Header
+from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
-from apscheduler.schedulers.background import BackgroundScheduler
 from jose import jwt, JWTError
+from supabase import create_client
 
+import gmail_token_store as gts
+import gmail_oauth as gox
+from gmail_connect import construir_servicio_gmail
 from sincronizar import sincronizar
 
+# ─── Env ──────────────────────────────────────────────────────────────────────
+SUPABASE_URL        = os.getenv("SUPABASE_URL", "")
+SUPABASE_KEY        = os.getenv("SUPABASE_KEY", "")
 SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "")
-SUPABASE_URL = os.getenv("SUPABASE_URL", "")
-FRONTEND_URL = os.getenv("FRONTEND_URL", "https://finanzas-app-eight-red.vercel.app")
+FRONTEND_URL        = os.getenv("FRONTEND_URL", "https://finanzas-app-eight-red.vercel.app")
+BACKEND_BASE_URL    = os.getenv("BACKEND_BASE_URL", "")
 
-# JWKS cache for asymmetric (ES256/RS256) Supabase JWT signing keys.
+_supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if SUPABASE_URL else None
+
+# ─── JWKS cache for asymmetric (ES256/RS256) Supabase JWT signing keys ────────
 _JWKS_TTL_SECONDS = 3600
 _jwks_cache = {"data": None, "fetched_at": 0.0}
 _jwks_lock = Lock()
-
-# ─── Estado global de sincronización ─────────────────────────────────────────
-
-_sync_state = {
-    "en_progreso": False,
-    "ultima_vez": None,   # ISO string UTC
-    "ultimo_resultado": None,  # {"guardados": N, "duplicados": N, "errores": N}
-    "ultimo_error": None,
-}
-
-# ─── Helpers ──────────────────────────────────────────────────────────────────
-
-def _escribir_si_no_existe(nombre_archivo: str, env_var: str):
-    """
-    Si el archivo no existe en disco, lo crea con el contenido de la variable
-    de entorno. Necesario para Railway donde no se pueden subir archivos secretos.
-    """
-    contenido = os.getenv(env_var)
-    if contenido and not os.path.exists(nombre_archivo):
-        with open(nombre_archivo, "w") as f:
-            f.write(contenido)
-
-
-def _preparar_credenciales():
-    _escribir_si_no_existe("token.json",       "GMAIL_TOKEN_JSON")
-    _escribir_si_no_existe("credentials.json", "GMAIL_CREDENTIALS_JSON")
 
 
 def _fetch_jwks(force: bool = False):
@@ -125,89 +107,137 @@ def _decode_jwt(token: str) -> str:
     return user_id
 
 
-def _run_sync(user_id=None):
-    """Runs a full Gmail sync. user_id is None for scheduled runs."""
-    if _sync_state["en_progreso"]:
-        return
-
-    _sync_state["en_progreso"] = True
-    _sync_state["ultimo_error"] = None
-
-    try:
-        _preparar_credenciales()
-        resultado = sincronizar(user_id)
-        _sync_state["ultima_vez"] = datetime.now(timezone.utc).isoformat()
-        _sync_state["ultimo_resultado"] = resultado
-    except Exception as e:
-        _sync_state["ultimo_error"] = str(e)
-        print(f"[sync] Error: {e}")
-    finally:
-        _sync_state["en_progreso"] = False
+def _require_user(authorization):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing Authorization header")
+    return _decode_jwt(authorization.removeprefix("Bearer "))
 
 
-# ─── Scheduler ────────────────────────────────────────────────────────────────
-
-scheduler = BackgroundScheduler(timezone="America/Costa_Rica")
-
-
+# ─── Lifespan ────────────────────────────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # JWT verification needs either the legacy HS256 secret OR a SUPABASE_URL to fetch the JWKS.
     has_hs256 = SUPABASE_JWT_SECRET and len(SUPABASE_JWT_SECRET) >= 32
-    has_jwks = bool(SUPABASE_URL)
+    has_jwks  = bool(SUPABASE_URL)
     if not has_hs256 and not has_jwks:
-        raise RuntimeError("Neither SUPABASE_JWT_SECRET (HS256) nor SUPABASE_URL (JWKS) is configured — refusing to start")
-    _preparar_credenciales()
-    scheduler.add_job(lambda: _run_sync(None), "interval", hours=6,
-                      id="sync_periodico", replace_existing=True)
-    scheduler.start()
-    print("[scheduler] Sincronización automática cada 6 horas activa.")
+        raise RuntimeError("Neither SUPABASE_JWT_SECRET nor SUPABASE_URL is configured")
+    if not os.getenv("GMAIL_TOKEN_ENCRYPTION_KEY"):
+        raise RuntimeError("GMAIL_TOKEN_ENCRYPTION_KEY missing — required for multi-tenant tokens")
+    if not BACKEND_BASE_URL:
+        print("[warn] BACKEND_BASE_URL not set — OAuth callback URL will be wrong")
     yield
-    scheduler.shutdown(wait=False)
 
 
 # ─── App ──────────────────────────────────────────────────────────────────────
-
-app = FastAPI(title="Finanzas Sync API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Finanzas Sync API", version="2.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_URL],
     allow_credentials=True,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "apikey", "X-Client-Info"],
 )
 
 
 # ─── Endpoints ────────────────────────────────────────────────────────────────
-
 @app.get("/health")
 @app.head("/health")
 async def health():
     return {"status": "ok"}
 
 
-@app.get("/sync/status")
-async def sync_status():
-    return {
-        "en_progreso":      _sync_state["en_progreso"],
-        "ultima_vez":       _sync_state["ultima_vez"],
-        "ultimo_resultado": _sync_state["ultimo_resultado"],
-        "ultimo_error":     _sync_state["ultimo_error"],
-    }
+@app.get("/auth/gmail/start")
+async def gmail_oauth_start(authorization: str = Header(None)):
+    user_id = _require_user(authorization)
+    state = gox.build_state(user_id)
+    return {"url": gox.build_consent_url(state)}
+
+
+@app.get("/auth/gmail/callback")
+async def gmail_oauth_callback(code: str = None, state: str = None):
+    if not code or not state:
+        return RedirectResponse(url=f"{FRONTEND_URL}/onboarding?gmail_error=missing_params", status_code=302)
+    try:
+        user_id = gox.verify_state(state)
+    except Exception:
+        return RedirectResponse(url=f"{FRONTEND_URL}/onboarding?gmail_error=state_expired", status_code=302)
+    try:
+        result = gox.exchange_code(code)
+    except Exception as e:
+        print(f"[oauth] exchange_code failed: {e}")
+        return RedirectResponse(url=f"{FRONTEND_URL}/onboarding?gmail_error=exchange_failed", status_code=302)
+    if "gmail.readonly" not in result["scope"]:
+        return RedirectResponse(url=f"{FRONTEND_URL}/onboarding?gmail_error=scope_missing", status_code=302)
+    gts.save_token(user_id, result["refresh_token"], result["email"], result["scope"])
+    return RedirectResponse(url=f"{FRONTEND_URL}/onboarding?gmail_connected=true", status_code=302)
+
+
+@app.delete("/auth/gmail")
+async def gmail_disconnect(authorization: str = Header(None)):
+    user_id = _require_user(authorization)
+    gts.revoke(user_id)
+    return {"status": "revoked"}
 
 
 @app.post("/sync")
-async def trigger_sync(authorization: str = Header(None)):
-    """Triggers a manual sync. Requires a valid Supabase session JWT."""
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Missing Authorization header")
-    token = authorization.removeprefix("Bearer ")
-    user_id = _decode_jwt(token)
+async def trigger_sync(body: dict = None, authorization: str = Header(None)):
+    user_id = _require_user(authorization)
+    token = gts.load_token(user_id)
+    if not token:
+        raise HTTPException(status_code=412, detail={"error": "gmail_not_connected"})
 
-    if _sync_state["en_progreso"]:
-        return {"status": "en_progreso", "message": "Ya hay una sincronización en curso."}
+    since = (body or {}).get("since") if body else None
 
-    loop = asyncio.get_running_loop()
-    loop.run_in_executor(None, _run_sync, user_id)
-    return {"status": "iniciado", "message": "Sincronización iniciada."}
+    run_res = _supabase.table("sync_runs").insert({"user_id": user_id}).execute()
+    run_id = run_res.data[0]["id"]
+
+    try:
+        service = construir_servicio_gmail(token["refresh_token"])
+        result = sincronizar(user_id, service, since=since)
+        gts.touch_last_sync(user_id)
+        _supabase.table("sync_runs").update({
+            "finished_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "result_json": result,
+        }).eq("id", run_id).execute()
+        return result
+    except Exception as e:
+        msg = str(e)
+        is_invalid_grant = "invalid_grant" in msg.lower() or "RefreshError" in type(e).__name__
+        if is_invalid_grant:
+            gts.revoke(user_id)
+            _supabase.table("sync_runs").update({
+                "finished_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "error_text": "gmail_token_expired",
+            }).eq("id", run_id).execute()
+            raise HTTPException(status_code=401, detail={"error": "gmail_token_expired"})
+        _supabase.table("sync_runs").update({
+            "finished_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "error_text": msg,
+        }).eq("id", run_id).execute()
+        raise HTTPException(status_code=500, detail={"error": "sync_failed", "message": msg})
+
+
+@app.get("/sync/status")
+async def sync_status(authorization: str = Header(None)):
+    user_id = _require_user(authorization)
+    res = _supabase.table("sync_runs") \
+        .select("started_at, finished_at, result_json, error_text") \
+        .eq("user_id", user_id) \
+        .order("started_at", desc=True) \
+        .limit(1) \
+        .execute()
+    if not res.data:
+        return {"en_progreso": False, "ultima_vez": None, "ultimo_resultado": None, "ultimo_error": None, "stalled": False}
+    row = res.data[0]
+    en_progreso = row["finished_at"] is None
+    stalled = False
+    if en_progreso:
+        started = dt.datetime.fromisoformat(row["started_at"].replace("Z", "+00:00"))
+        stalled = (dt.datetime.now(dt.timezone.utc) - started).total_seconds() > 300
+    return {
+        "en_progreso":      en_progreso and not stalled,
+        "ultima_vez":       row["finished_at"] or row["started_at"],
+        "ultimo_resultado": row["result_json"],
+        "ultimo_error":     row["error_text"],
+        "stalled":          stalled,
+    }
