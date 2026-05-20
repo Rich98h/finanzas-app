@@ -1,4 +1,3 @@
-from gmail_connect import conectar_gmail
 from base_datos import hash_email_id
 import base64
 
@@ -14,9 +13,10 @@ BANCOS = {
 # Fecha desde la cual queremos traer emails
 FECHA_INICIO = '2025/01/01'
 
-def obtener_emails_bancarios(fecha_inicio=None, hashes_existentes=None):
+def obtener_emails_bancarios(fecha_inicio=None, hashes_existentes=None, gmail_service=None):
     """
     Busca en Gmail todos los emails de los bancos desde fecha_inicio hasta hoy.
+    `gmail_service` AHORA es REQUERIDO desde el refactor multi-tenant.
     Si no se pasa fecha_inicio, usa la constante FECHA_INICIO (2025/01/01).
     Maneja paginación para traer más de 100 emails.
 
@@ -25,12 +25,14 @@ def obtener_emails_bancarios(fecha_inicio=None, hashes_existentes=None):
     clave que convierte ~1700 round-trips a Gmail en solo los emails realmente
     nuevos. Si es None, descarga todo (comportamiento original).
     """
+    if gmail_service is None:
+        raise ValueError("obtener_emails_bancarios: gmail_service is required")
     if fecha_inicio is None:
         fecha_inicio = FECHA_INICIO
     if hashes_existentes is None:
         hashes_existentes = set()
 
-    servicio = conectar_gmail()
+    servicio = gmail_service  # ya no llamamos conectar_gmail()
     todos_los_emails = []
     total_skippeados = 0
 
