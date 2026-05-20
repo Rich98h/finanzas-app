@@ -48,8 +48,10 @@ def _check_args_and_env():
 def main():
     user_id, refresh_token = _check_args_and_env()
 
-    # Add project root to path so we can import gmail_token_store, gmail_connect
-    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    # Append (not insert) project root so site-packages takes priority.
+    # The local `supabase/` directory (Supabase CLI metadata) would otherwise
+    # shadow the supabase Python package.
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
     import gmail_token_store as gts
     from gmail_connect import construir_servicio_gmail
