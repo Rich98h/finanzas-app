@@ -24,13 +24,13 @@ def hash_email_id(email_id: str) -> str:
 _hash_email_id = hash_email_id  # alias para retrocompatibilidad
 
 
-def obtener_email_hashes_existentes() -> set:
+def obtener_email_hashes_existentes(user_id: str) -> set:
     """
-    Trae todos los email_id_hash ya guardados en DB.
-    Sirve para skipear `messages.get` de emails que ya conocemos
-    (la optimización principal del sync: 1700 round-trips → ~0).
-    Si falla la query, retorna set vacío y el sync sigue (más lento).
+    Trae todos los email_id_hash ya guardados en DB para ESTE user.
+    Sirve para skipear `messages.get` de emails que ya conocemos.
     """
+    if not user_id:
+        raise ValueError("obtener_email_hashes_existentes: user_id is required")
     todos = set()
     try:
         offset = 0
@@ -38,6 +38,7 @@ def obtener_email_hashes_existentes() -> set:
         while True:
             result = supabase.table('transacciones') \
                 .select('email_id_hash') \
+                .eq('user_id', user_id) \
                 .range(offset, offset + page - 1) \
                 .execute()
             data = result.data or []
@@ -53,14 +54,16 @@ def obtener_email_hashes_existentes() -> set:
     return todos
 
 
-def guardar_transaccion(transaccion, email_id, user_id=None):
+def guardar_transaccion(transaccion, email_id, user_id):
     """
-    Guarda una transacción en la base de datos.
-    Usa email_id_hash (SHA-256) para detectar duplicados sin guardar el ID en texto claro.
-    user_id asocia la fila al usuario que disparó el sync; None para syncs programados.
+    user_id es REQUERIDO desde la migración multi-tenant.
+    Sin user_id la fila quedaría invisible por RLS.
 
     Retorna: 'guardado' | 'duplicado' | 'error'
     """
+    if not user_id:
+        raise ValueError("guardar_transaccion: user_id is required")
+
     try:
         tipo = transaccion.get('tipo', 'COMPRA')
         categoria = categorizar(transaccion.get('comercio', ''), tipo)
@@ -77,9 +80,8 @@ def guardar_transaccion(transaccion, email_id, user_id=None):
             'email_id':       None,
             'email_id_hash':  hash_email_id(email_id),
             'categoria':      categoria,
+            'user_id':        user_id,
         }
-        if user_id:
-            registro['user_id'] = user_id
 
         supabase.table('transacciones').insert(registro).execute()
         return 'guardado'
@@ -91,29 +93,29 @@ def guardar_transaccion(transaccion, email_id, user_id=None):
         print(f"Error al guardar: {e}")
         return 'error'
 
-def obtener_fecha_ultimo_email():
+def obtener_fecha_ultimo_email(user_id: str):
     """
-    Busca la transacción más reciente guardada y retorna su fecha en formato
-    YYYY/MM/DD (que es lo que entiende el filtro de búsqueda de Gmail).
-    Le resta 1 día como margen de seguridad para no perder emails del borde.
-    Si no hay ninguna transacción, retorna la fecha de inicio por defecto.
+    Busca la transacción más reciente del user y retorna su fecha en YYYY/MM/DD
+    (formato del filtro de Gmail). Resta 7 días como margen.
     """
+    if not user_id:
+        raise ValueError("obtener_fecha_ultimo_email: user_id is required")
     from datetime import datetime, timedelta
 
-    resultado = supabase.table('transacciones')\
-        .select('creado_en')\
-        .order('creado_en', desc=True)\
-        .limit(1)\
+    resultado = supabase.table('transacciones') \
+        .select('creado_en') \
+        .eq('user_id', user_id) \
+        .order('creado_en', desc=True) \
+        .limit(1) \
         .execute()
 
     if resultado.data:
         fecha_str = resultado.data[0]['creado_en']
-        # creado_en viene como "2025-04-15T20:30:00+00:00" o similar
         fecha = datetime.fromisoformat(fecha_str.replace('Z', '+00:00'))
         fecha_inicio = fecha - timedelta(days=7)
         return fecha_inicio.strftime('%Y/%m/%d')
 
-    return '2025/01/01'  # fallback si la base de datos está vacía
+    return '2025/01/01'
 
 
 def obtener_transacciones():
