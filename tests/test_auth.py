@@ -28,6 +28,12 @@ sys.modules.setdefault("dotenv", MagicMock())
 sys.modules.setdefault("sincronizar", MagicMock())
 sys.modules.setdefault("gmail_token_store", MagicMock(load_token=MagicMock(return_value=None)))
 sys.modules.setdefault("gmail_oauth", MagicMock())
+sys.modules.setdefault("bank_senders", MagicMock(
+    obtener_senders_activos=MagicMock(return_value=[]),
+    agregar_sender=MagicMock(),
+    desactivar_sender=MagicMock(),
+))
+sys.modules.setdefault("llm_parser", MagicMock())
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 

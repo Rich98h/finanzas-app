@@ -16,6 +16,7 @@ import gmail_token_store as gts
 import gmail_oauth as gox
 from gmail_connect import construir_servicio_gmail
 from sincronizar import sincronizar
+import bank_senders as bs
 
 # ─── Env ──────────────────────────────────────────────────────────────────────
 SUPABASE_URL        = os.getenv("SUPABASE_URL", "")
@@ -23,6 +24,19 @@ SUPABASE_KEY        = os.getenv("SUPABASE_KEY", "")
 SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "")
 FRONTEND_URL        = os.getenv("FRONTEND_URL", "https://finanzas-app-eight-red.vercel.app")
 BACKEND_BASE_URL    = os.getenv("BACKEND_BASE_URL", "")
+
+CR_BANK_DOMAINS_KNOWN = [
+    "bancobcr.com", "notificacionesbaccr.com", "bancopopular.fi.cr",
+    "bn.fi.cr", "bncr.fi.cr", "davivienda.cr", "lafise.com",
+    "promerica.fi.cr", "scotiabank.com", "bct.fi.cr", "simaninternet.net",
+]
+
+TRANSACTION_KEYWORDS = [
+    "transacción", "compra", "débito", "tarjeta",
+    "SINPE", "notificación", "movimiento",
+]
+
+MAX_EMAILS_TO_SCAN = 300
 
 _supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if SUPABASE_URL else None
 
@@ -177,6 +191,92 @@ async def gmail_disconnect(authorization: str = Header(None)):
     user_id = _require_user(authorization)
     gts.revoke(user_id)
     return {"status": "revoked"}
+
+
+@app.get("/scan-bank-senders")
+async def scan_bank_senders(authorization=Header(None)):
+    import re as _re
+    user_id = _require_user(authorization)
+    token = gts.load_token(user_id)
+    if not token:
+        raise HTTPException(status_code=412, detail={"error": "gmail_not_connected"})
+
+    service = construir_servicio_gmail(token["refresh_token"])
+
+    subject_query = " OR ".join(f"subject:{kw}" for kw in TRANSACTION_KEYWORDS)
+    query = f"({subject_query}) -in:promotions -in:spam newer_than:90d"
+
+    senders_count = {}
+    page_token = None
+    fetched = 0
+
+    while fetched < MAX_EMAILS_TO_SCAN:
+        kwargs = {"userId": "me", "q": query, "maxResults": 100}
+        if page_token:
+            kwargs["pageToken"] = page_token
+        try:
+            result = service.users().messages().list(**kwargs).execute()
+        except Exception as e:
+            print(f"[scan] Gmail list failed: {e}")
+            raise HTTPException(status_code=502, detail={"error": "gmail_scan_failed"})
+
+        for msg in result.get("messages", []):
+            try:
+                msg_full = service.users().messages().get(
+                    userId="me", id=msg["id"], format="metadata", metadataHeaders=["From"]
+                ).execute()
+                from_header = next(
+                    (h["value"] for h in msg_full["payload"]["headers"] if h["name"] == "From"),
+                    ""
+                )
+                m = _re.search(r"<([^>]+)>", from_header)
+                email = (m.group(1) if m else from_header).strip().lower()
+                if email:
+                    senders_count[email] = senders_count.get(email, 0) + 1
+            except Exception as e:
+                print(f"[scan] msg.get failed for {msg.get('id')}: {e}")
+                continue
+            fetched += 1
+            if fetched >= MAX_EMAILS_TO_SCAN:
+                break
+        page_token = result.get("nextPageToken")
+        if not page_token:
+            break
+
+    activos = {s["email"] for s in bs.obtener_senders_activos(user_id)}
+    sugerencias = []
+    for email, count in sorted(senders_count.items(), key=lambda x: -x[1])[:15]:
+        if email in activos:
+            continue
+        domain = email.split("@")[-1] if "@" in email else ""
+        is_known_bank_domain = any(d in domain for d in CR_BANK_DOMAINS_KNOWN)
+        suggested_label = domain.split(".")[0].upper() if domain else email
+        sugerencias.append({
+            "email": email,
+            "count": count,
+            "high_confidence": is_known_bank_domain,
+            "suggested_label": suggested_label,
+        })
+
+    return {"sugerencias": sugerencias}
+
+
+@app.post("/bank-senders")
+async def add_bank_sender(body: dict, authorization=Header(None)):
+    user_id = _require_user(authorization)
+    sender = (body.get("sender_email") or "").strip().lower()
+    label = (body.get("label") or "").strip()
+    if not sender or "@" not in sender or "." not in sender.split("@")[-1] or not label:
+        raise HTTPException(status_code=400, detail="sender_email y label requeridos (email valido)")
+    bs.agregar_sender(user_id, sender, label)
+    return {"status": "ok"}
+
+
+@app.delete("/bank-senders/{sender_email}")
+async def remove_bank_sender(sender_email: str, authorization=Header(None)):
+    user_id = _require_user(authorization)
+    bs.desactivar_sender(user_id, sender_email.strip().lower())
+    return {"status": "ok"}
 
 
 @app.post("/sync")
