@@ -3,6 +3,7 @@ import hashlib
 from supabase import create_client
 from dotenv import load_dotenv
 from categorizador import categorizar
+from llm_parser import CATEGORIAS_VALIDAS
 
 # load_dotenv() lee el archivo .env y carga las variables
 # como si fueran variables del sistema operativo
@@ -66,7 +67,13 @@ def guardar_transaccion(transaccion, email_id, user_id):
 
     try:
         tipo = transaccion.get('tipo', 'COMPRA')
-        categoria = categorizar(transaccion.get('comercio', ''), tipo)
+
+        # Categoria: LLM gana si vino y es valida; sino categorizador.py
+        categoria_llm = transaccion.get('categoria_llm')
+        if categoria_llm and categoria_llm in CATEGORIAS_VALIDAS:
+            categoria = categoria_llm
+        else:
+            categoria = categorizar(transaccion.get('comercio', ''), tipo)
 
         registro = {
             'banco':          transaccion['banco'],

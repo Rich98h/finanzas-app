@@ -17,6 +17,13 @@ _cat_mock = MagicMock()
 _cat_mock.categorizar.return_value = "Otros"
 sys.modules.setdefault("categorizador", _cat_mock)
 
+# Stub llm_parser with CATEGORIAS_VALIDAS
+_CATEGORIAS_VALIDAS = [
+    "Supermercado", "Otros", "Restaurantes", "Servicios", "Transporte",
+    "Educación", "Salud", "Entretenimiento", "Retiro SINPE", "Transferencia", "Ingresos",
+]
+sys.modules.setdefault("llm_parser", MagicMock(CATEGORIAS_VALIDAS=_CATEGORIAS_VALIDAS))
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import base_datos as bd
 
@@ -70,3 +77,56 @@ def test_obtener_fecha_filtra_por_user():
 def test_obtener_fecha_requires_user():
     with pytest.raises(ValueError):
         bd.obtener_fecha_ultimo_email(None)
+
+
+def test_guardar_con_categoria_llm_valida_no_llama_categorizador():
+    _mock_client.reset_mock()
+    _cat_mock.reset_mock()
+    captured = {}
+
+    def fake_insert(payload):
+        captured.update(payload)
+        return MagicMock(execute=MagicMock())
+
+    _mock_client.table.return_value.insert.side_effect = fake_insert
+
+    tx = {
+        "banco": "LLM", "comercio": "WALMART", "monto": "5000", "moneda": "CRC",
+        "fecha": "01/01/2026", "tipo": "COMPRA", "tarjeta": "****1234",
+        "estado": "Aprobada", "categoria_llm": "Supermercado",
+    }
+    bd.guardar_transaccion(tx, "email-id", "user-1")
+
+    assert captured["categoria"] == "Supermercado"
+    _cat_mock.categorizar.assert_not_called()
+
+
+def test_guardar_con_categoria_llm_invalida_fallback_a_categorizador():
+    _mock_client.reset_mock()
+    _cat_mock.reset_mock()
+    _cat_mock.categorizar.return_value = "Otros"
+    captured = {}
+    _mock_client.table.return_value.insert.side_effect = lambda p: (captured.update(p), MagicMock(execute=MagicMock()))[1]
+
+    tx = {
+        "banco": "LLM", "comercio": "X", "monto": "100", "moneda": "CRC",
+        "fecha": "01/01/2026", "tipo": "COMPRA", "tarjeta": "N/A",
+        "estado": "Aprobada", "categoria_llm": "InventadaQueNoExiste",
+    }
+    bd.guardar_transaccion(tx, "email-id", "user-1")
+
+    assert captured["categoria"] == "Otros"
+    _cat_mock.categorizar.assert_called_once()
+
+
+def test_guardar_sin_categoria_llm_usa_categorizador():
+    _mock_client.reset_mock()
+    _cat_mock.reset_mock()
+    _cat_mock.categorizar.return_value = "Otros"
+    captured = {}
+    _mock_client.table.return_value.insert.side_effect = lambda p: (captured.update(p), MagicMock(execute=MagicMock()))[1]
+
+    bd.guardar_transaccion(_tx(), "email-id", "user-1")
+
+    assert captured["categoria"] == "Otros"
+    _cat_mock.categorizar.assert_called_once()
