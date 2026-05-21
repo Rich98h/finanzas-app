@@ -26,17 +26,30 @@ GitHub (Rich98h/finanzas-app)
 ## Stack
 
 ### Backend (Python)
-- `main.py` — FastAPI + APScheduler (sync cada 6 horas)
-- `sincronizar.py` — orquestador principal, retorna `{guardados, duplicados, errores}`
-- `leer_emails.py` — lee emails de Gmail con paginación
-- `gmail_connect.py` — OAuth2 Gmail, soporta modo headless via env vars
-- `parsers.py` — 6 parsers bancarios (BAC, BAC_SINPE, BCR, BCR_DEBITO, BCR_SINPE, CrediSiman)
-- `base_datos.py` — cliente Supabase, incluye `obtener_fecha_ultimo_email()` (lookback 7 días)
+- `main.py` — FastAPI; sin scheduler (sync 100% manual via JWT). Endpoints: `/sync`, `/sync/status`, `/auth/gmail/start`, `/auth/gmail/callback`, `DELETE /auth/gmail`, `/scan-bank-senders`, `/bank-senders` (POST/DELETE)
+- `sincronizar.py` — orquestador per-user; router regex→LLM fallback; retorna `{guardados, duplicados, ignorados, errores, llm_calls}`
+- `leer_emails.py` — recibe `senders` dinámicos (per-user, no hardcoded); devuelve `sender` por email
+- `gmail_connect.py` — `construir_servicio_gmail(refresh_token)` per-request (no singleton)
+- `gmail_token_store.py` — cifra/descifra refresh tokens con AES-GCM (`GMAIL_TOKEN_ENCRYPTION_KEY`)
+- `gmail_oauth.py` — OAuth flow per-user con state JWT (`GMAIL_OAUTH_STATE_SECRET`)
+- `bank_senders.py` — helpers para `user_bank_senders` (lista per-usuario, seed lazy de 6 defaults)
+- `llm_parser.py` — fallback LLM via OpenRouter (`google/gemini-2.5-flash`) para senders desconocidos o regex fallidos; auto-categoriza
+- `parsers.py` — 6 parsers regex bancarios (BAC, BAC_SINPE, BCR, BCR_DEBITO, BCR_SINPE, CrediSiman) — fast path para senders conocidos
+- `base_datos.py` — cliente Supabase; `guardar_transaccion(t, email_id, user_id)` con user_id requerido; usa `categoria_llm` si vino del LLM y es válida, sino `categorizador.py`
+- `scripts/migrate_dev_gmail_token.py` — script one-shot que migró el token desktop del dev
 
 ### Frontend (React)
-- `frontend/src/pages/Dashboard.jsx` — incluye botón SyncButton + hook useSyncButton
+- `frontend/src/pages/Dashboard.jsx` — SyncButton + useSyncButton + icono ⚙ → /settings + `<BankSendersBanner />`
+- `frontend/src/pages/Onboarding.jsx` — flow signup → ConnectGmail (OAuth) → InitialSync (primer mes)
+- `frontend/src/pages/Settings.jsx` — Gmail conectado/desconectado + link a /settings/bancos + Cerrar sesión
+- `frontend/src/pages/BankSenders.jsx` — gestión de senders bancarios (agrupados por banco) + sugerencias del scan
+- `frontend/src/components/RequireGmail.jsx` — guard que redirige a /onboarding si no hay Gmail conectado
+- `frontend/src/components/GmailExpiredBanner.jsx` — banner global cuando el refresh token expira
+- `frontend/src/components/BankSendersBanner.jsx` — banner en Dashboard sugiriendo senders nuevos (dismiss 7d, filtra contra activos)
+- `frontend/src/lib/gmailConnection.js` — helpers OAuth (isGmailConnected, startOAuth, disconnect)
+- `frontend/src/lib/bankSenders.js` — helpers CRUD de user_bank_senders
 - `frontend/src/hooks/useDashboard.js` — datos del dashboard via TanStack Query
-- `frontend/src/lib/supabase.js` — cliente Supabase + queries + categorización automática
+- `frontend/src/lib/supabase.js` — cliente Supabase + queries + categorización + cifrado client-side
 
 ## Variables de entorno
 
@@ -44,11 +57,14 @@ GitHub (Rich98h/finanzas-app)
 | Variable | Descripción |
 |---|---|
 | `SUPABASE_URL` | URL de Supabase |
-| `SUPABASE_KEY` | **`service_role` key** de Supabase (NO el anon key). Necesario para bypasear RLS en inserts del scheduler y de syncs API. Nunca exponer al frontend. |
+| `SUPABASE_KEY` | **`service_role` key** de Supabase (NO el anon key). Necesario para bypasear RLS en inserts. Nunca exponer al frontend. |
 | `SUPABASE_JWT_SECRET` | Legacy HS256 secret (opcional si se valida vía JWKS con SUPABASE_URL) |
-| `HEADLESS` | `true` |
-| `GMAIL_TOKEN_JSON` | Contenido completo de token.json |
-| `GMAIL_CREDENTIALS_JSON` | Contenido completo de credentials.json |
+| `GMAIL_CREDENTIALS_JSON` | Web OAuth client de Google (`{"web":{"client_id":..., "client_secret":..., "redirect_uris":[...]}}`). Compartido para todos los users. |
+| `GMAIL_TOKEN_ENCRYPTION_KEY` | 32 bytes base64 (`openssl rand -base64 32`). Cifra refresh tokens en `user_gmail_tokens`. Si se pierde, todos los users tienen que reconectar Gmail. |
+| `GMAIL_OAUTH_STATE_SECRET` | 32 bytes random para firmar el JWT del state param del OAuth flow |
+| `BACKEND_BASE_URL` | `https://finanzas-app-cm4j.onrender.com` — usado para construir el redirect URI |
+| `FRONTEND_URL` | URL de Vercel — usado en CORS y en redirects OAuth post-callback |
+| `OPENROUTER_API_KEY` | API key para el LLM parser fallback (`google/gemini-2.5-flash`). Modelo configurable via `OPENROUTER_MODEL` (default ya en código). |
 
 ### Vercel (frontend)
 | Variable | Descripción |
@@ -58,13 +74,27 @@ GitHub (Rich98h/finanzas-app)
 | `VITE_API_URL` | `https://finanzas-app-cm4j.onrender.com` |
 
 ## Base de datos (Supabase)
-Tabla `transacciones` (campos relevantes):
+
+**Tabla `transacciones`** (campos relevantes):
 `id, banco, comercio, monto, moneda, fecha, tipo, tarjeta, estado, categoria, creado_en, user_id, excluido, email_id, email_id_hash, monto_cipher/nonce, comercio_cipher/nonce, tarjeta_cipher/nonce`
 
-- **RLS habilitado** en `transacciones`, `budgets`, `user_keys`, `recovery_phrases`: policy `auth.uid() = user_id` para SELECT/INSERT/UPDATE/DELETE.
-- **Dedup**: UNIQUE en `email_id_hash` (SHA-256 del Gmail message ID). Filas viejas también tienen `email_id` con plaintext del ID — eso es legacy. Nuevos inserts dejan `email_id=NULL` y solo poblan el hash.
-- **Encriptación client-side**: `monto`, `comercio`, `tarjeta` se almacenan en columnas `*_cipher` + `*_nonce` (AES-GCM con master key derivada de password). Las columnas plaintext se setean a NULL después de encriptar.
-- **PostgREST cap**: el endpoint REST devuelve máximo 1000 filas por request sin importar `.limit()`. Queries que necesiten más deben paginar con `.range()`.
+**Tabla `user_gmail_tokens`** (1 fila por user):
+`user_id (PK), refresh_token_cipher, refresh_token_nonce, gmail_email, scope, last_sync_at, revoked_at, created_at`
+RLS: el user solo puede leer (SELECT) su fila — nunca INSERT/UPDATE/DELETE; solo service_role escribe.
+
+**Tabla `sync_runs`** (historial):
+`id (bigserial), user_id, started_at, finished_at, result_json, error_text`
+RLS: SELECT propio.
+
+**Tabla `user_bank_senders`** (lista per-usuario):
+`id, user_id, sender_email, label, active, created_at` con UNIQUE `(user_id, sender_email)`
+RLS: SELECT/INSERT/UPDATE/DELETE propios. Lazy-seedeada con 6 defaults al primer sync.
+
+**Notas:**
+- **RLS habilitado** en todas: policy `auth.uid() = user_id`.
+- **Dedup transacciones**: UNIQUE compuesto `(user_id, email_id_hash)` (SHA-256 del Gmail message ID). Filas viejas tienen plaintext `email_id` (legacy); nuevas dejan `email_id=NULL`.
+- **Encriptación client-side**: `monto`, `comercio`, `tarjeta` se almacenan en `*_cipher` + `*_nonce` (AES-GCM con master key derivada de password). Plaintext se setea a NULL después de encriptar.
+- **PostgREST cap**: 1000 filas/request. Paginar con `.range()` para más.
 
 ## React Query: keys que invalidar después de un sync
 | Página | Key |
@@ -75,6 +105,8 @@ Tabla `transacciones` (campos relevantes):
 Cualquier mutación que afecte transacciones debe invalidar AMBOS prefixes (`['transacciones']` y `['transacciones-lista']`).
 
 ## Bancos integrados
+
+**Fast path (regex parser, hardcoded en `sincronizar.py:SENDERS_CON_REGEX`):**
 | Clave | Remitente Gmail |
 |---|---|
 | BAC | notificacion@notificacionesbaccr.com |
@@ -83,6 +115,10 @@ Cualquier mutación que afecte transacciones debe invalidar AMBOS prefixes (`['t
 | BCR_DEBITO | BCRNotificacion@bancobcr.com |
 | BCR_SINPE | mensajero@bancobcr.com |
 | CrediSiman | no-reply@simaninternet.net |
+
+**Slow path (LLM via OpenRouter):** cualquier otro sender que el user agregue a `user_bank_senders` desde `/settings/bancos`. El LLM extrae transacción + categoría auto. Cap por sync: `MAX_LLM_CALLS_PER_SYNC = 200`.
+
+**Wizard de detección:** `GET /scan-bank-senders` busca en los últimos 90 días de Gmail (cap `MAX_EMAILS_TO_SCAN = 100`) emails con keywords transaccionales, agrupa por sender, marca `high_confidence` si el dominio matchea `CR_BANK_DOMAINS_KNOWN`, sugiere top 15 (filtrando los ya activos).
 
 ## Cómo correr localmente
 ```bash
@@ -97,13 +133,16 @@ npm run dev
 ```
 
 ## Decisiones técnicas importantes
-- **Render en vez de Railway**: Railway no detectaba Python correctamente por el frontend/package.json en el mismo repo. Render detecta Python sin problema.
+- **Render en vez de Railway**: Railway no detectaba Python correctamente por el frontend/package.json en el mismo repo.
 - **Dos ramas (master/main)**: Surgió por tener frontend y backend en el mismo repo con dos plataformas distintas.
-- **Lookback de 7 días**: `obtener_fecha_ultimo_email()` busca desde 7 días antes de la última transacción para no perder emails cuando `creado_en` es más reciente que la fecha real del email.
-- **UptimeRobot**: Pinguea `/health` cada 5 minutos para mantener el servidor de Render despierto (plan gratuito se duerme tras 15 min de inactividad).
+- **Sin scheduler**: el sync de cada 6h fue eliminado en el refactor multi-tenant. Sync es 100% manual via JWT. Razón: cada user tiene su propio Gmail token (no compartido). Posible scheduler multi-tenant en fase 2.
+- **Lookback de 7 días**: `obtener_fecha_ultimo_email(user_id)` busca desde 7 días antes de la última transacción del user.
+- **UptimeRobot**: Pinguea `/health` cada 5 min para mantener Render despierto (Free tier se duerme tras 15 min).
+- **Google OAuth en modo Testing**: Refresh tokens expiran cada 7 días. Banner amarillo "Reconectá Gmail" cuando pasa. Para production sin warning, pedir Google verification (4-8 semanas, no bloquea beta).
+- **LLM gana en categorización**: si vino del LLM y la categoría está en `CATEGORIAS_VALIDAS`, prevalece sobre `categorizador.py`. Sino fallback al rule-based.
 
 ## Problemas conocidos / pendientes
-- Los `errores` en el sync (campo `errores` en `/sync/status`) corresponden a emails que el parser no pudo extraer correctamente O a errores reales de insert (RLS, NULL constraints, etc.). El sincronizar.py ahora distingue duplicados de errores correctamente.
-- No hay i18n: toda la UI está en español hardcodeado.
-- No hay flujo de onboarding para usuarios nuevos.
-- Service worker (Workbox) NO debe cachear rutas de Supabase — stripea headers (incluido `apikey`) al reconstruir requests. Mantener `runtimeCaching` solo para APIs externas tipo BCCR.
+- **Mock-isolation cross-test:** `pytest tests/` (sin filtro) falla por contaminación de `sys.modules.setdefault` entre tests. Cada test file pasa individualmente. Limpieza pendiente (refactor de stubs a `tests/conftest.py`).
+- **No hay i18n**: toda la UI está en español hardcodeado.
+- **Service worker (Workbox) NO debe cachear rutas de Supabase** — stripea headers (incluido `apikey`) al reconstruir requests. Mantener `runtimeCaching` solo para APIs externas tipo BCCR.
+- **Onboarding wizard mejorado pendiente**: el actual es funcional pero podría tener language selector + first-sync progress más rico.
