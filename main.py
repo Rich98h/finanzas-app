@@ -36,7 +36,7 @@ TRANSACTION_KEYWORDS = [
     "SINPE", "notificación", "movimiento",
 ]
 
-MAX_EMAILS_TO_SCAN = 300
+MAX_EMAILS_TO_SCAN = 100
 
 _supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if SUPABASE_URL else None
 
