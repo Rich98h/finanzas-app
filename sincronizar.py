@@ -3,23 +3,42 @@ from bs4 import BeautifulSoup
 from leer_emails import obtener_emails_bancarios
 from parsers import parsear_bac, parsear_bac_sinpe, parsear_bcr, parsear_bcr_debito, parsear_bcr_sinpe, parsear_credisiman, decodificar_contenido
 from base_datos import guardar_transaccion, obtener_fecha_ultimo_email, obtener_email_hashes_existentes
+from bank_senders import obtener_senders_activos, seed_senders_defaults
+from llm_parser import extraer_con_llm
+
+
+# Mapeo de senders conocidos con parser regex (fast path)
+SENDERS_CON_REGEX = {
+    'notificacion@notificacionesbaccr.com':  ('BAC',         parsear_bac),
+    'sinpe@notificacionesbaccr.com':         ('BAC_SINPE',   parsear_bac_sinpe),
+    'bcrtarjestcta@bancobcr.com':            ('BCR',         parsear_bcr),
+    'BCRNotificacion@bancobcr.com':          ('BCR_DEBITO',  parsear_bcr_debito),
+    'mensajero@bancobcr.com':                ('BCR_SINPE',   parsear_bcr_sinpe),
+    'no-reply@simaninternet.net':            ('CrediSiman',  parsear_credisiman),
+}
+
+MAX_LLM_CALLS_PER_SYNC = 200
 
 
 def sincronizar(user_id: str, gmail_service, since: str | None = None):
     """
     Sincroniza emails bancarios DEL USUARIO especificado.
-    `gmail_service`: cliente Gmail ya autenticado con el refresh_token del user.
-    `since`: ISO date 'YYYY-MM-DD' opcional; si None usa lookback de 7 días desde último email.
     """
     if not user_id:
         raise ValueError("sincronizar: user_id is required")
     if gmail_service is None:
         raise ValueError("sincronizar: gmail_service is required")
 
-    print(f"Iniciando sincronización para user={user_id}...\n")
+    print(f"Iniciando sincronizacion para user={user_id}...\n")
+
+    # Lazy seed: si user no tiene senders activos, sembramos los 6 defaults
+    senders_activos = obtener_senders_activos(user_id)
+    if not senders_activos:
+        print("User sin senders activos -- sembrando defaults...")
+        seed_senders_defaults(user_id)
+        senders_activos = obtener_senders_activos(user_id)
 
     if since:
-        # Convertir YYYY-MM-DD a YYYY/MM/DD (formato Gmail)
         fecha_inicio = since.replace("-", "/")
     else:
         fecha_inicio = obtener_fecha_ultimo_email(user_id)
@@ -28,44 +47,75 @@ def sincronizar(user_id: str, gmail_service, since: str | None = None):
     hashes_existentes = obtener_email_hashes_existentes(user_id)
     print(f"Emails ya guardados en DB: {len(hashes_existentes)}\n")
 
-    emails = obtener_emails_bancarios(fecha_inicio, hashes_existentes, gmail_service)
+    emails = obtener_emails_bancarios(fecha_inicio, hashes_existentes, gmail_service, senders=senders_activos)
 
     guardados = duplicados = errores = ignorados = 0
+    llm_calls = 0
 
     for email in emails:
-        banco = email['banco']
+        sender = (email.get('sender') or '').lower()
+        banco_label = email.get('banco', 'Desconocido')
         datos_crudos = email['datos_crudos']
         email_id = email['id']
 
-        try:
-            if banco == 'BAC':           transaccion = parsear_bac(datos_crudos)
-            elif banco == 'BAC_SINPE':   transaccion = parsear_bac_sinpe(datos_crudos)
-            elif banco == 'BCR':         transaccion = parsear_bcr(datos_crudos)
-            elif banco == 'BCR_DEBITO':  transaccion = parsear_bcr_debito(datos_crudos)
-            elif banco == 'CrediSiman':  transaccion = parsear_credisiman(datos_crudos)
-            elif banco == 'BCR_SINPE':   transaccion = parsear_bcr_sinpe(datos_crudos)
-            else:                        continue
-        except Exception as e:
-            errores += 1
-            print(f"  ✗ [{banco}] email_id={email_id} — excepción: {e}")
-            continue
+        transaccion = None
+        used_llm = False
+
+        # Fast path: regex parser para los 6 conocidos
+        if sender in SENDERS_CON_REGEX:
+            banco_key, parser_fn = SENDERS_CON_REGEX[sender]
+            try:
+                transaccion = parser_fn(datos_crudos)
+            except Exception as e:
+                print(f"  x [{banco_key}] regex fallo -- fallback a LLM: {e}")
+                transaccion = None
+
+        # Necesitamos LLM? (sender desconocido o regex no extrajo)
+        regex_fallo = (
+            transaccion is None or
+            (transaccion.get('comercio') == 'N/A' and transaccion.get('monto') == 'N/A')
+        )
+
+        if regex_fallo:
+            if llm_calls >= MAX_LLM_CALLS_PER_SYNC:
+                print(f"  ! MAX_LLM_CALLS_PER_SYNC ({MAX_LLM_CALLS_PER_SYNC}) alcanzado -- ignorando email {email_id}")
+                ignorados += 1
+                continue
+            llm_calls += 1
+            used_llm = True
+            try:
+                contenido_texto = decodificar_contenido(datos_crudos)
+            except Exception:
+                contenido_texto = ""
+            transaccion = extraer_con_llm(contenido_texto)
 
         if not transaccion:
             ignorados += 1
             continue
 
-        if transaccion['comercio'] == 'N/A' and transaccion['monto'] == 'N/A':
+        if transaccion.get('comercio') == 'N/A' and transaccion.get('monto') == 'N/A':
             errores += 1
             continue
 
         resultado = guardar_transaccion(transaccion, email_id, user_id)
-        if resultado == 'guardado':    guardados += 1
-        elif resultado == 'duplicado': duplicados += 1
-        else:                          errores += 1
+        if resultado == 'guardado':
+            guardados += 1
+            tag = "(LLM)" if used_llm else ""
+            print(f"  v [{banco_label}] {tag} {transaccion['comercio']} -- {transaccion['moneda']} {transaccion['monto']}")
+        elif resultado == 'duplicado':
+            duplicados += 1
+        else:
+            errores += 1
 
-    print(f"\nSync completed: guardados={guardados} duplicados={duplicados} ignorados={ignorados} errores={errores}")
-    return {"guardados": guardados, "duplicados": duplicados, "ignorados": ignorados, "errores": errores}
+    print(f"\nSync completed: guardados={guardados} duplicados={duplicados} ignorados={ignorados} errores={errores} llm_calls={llm_calls}")
+    return {
+        "guardados":  guardados,
+        "duplicados": duplicados,
+        "ignorados":  ignorados,
+        "errores":    errores,
+        "llm_calls":  llm_calls,
+    }
 
 
 if __name__ == '__main__':
-    raise SystemExit("sincronizar.py ya no corre standalone — usar via API o script de migración con user_id explícito")
+    raise SystemExit("sincronizar.py ya no corre standalone -- usar via API")

@@ -18,6 +18,15 @@ sys.modules.setdefault("google", MagicMock())
 sys.modules.setdefault("google.oauth2", MagicMock())
 sys.modules.setdefault("google.oauth2.credentials", MagicMock())
 
+# Stubs for new dependencies (bank_senders, llm_parser)
+_mock_bank_senders = MagicMock(
+    obtener_senders_activos=MagicMock(return_value=[{"email": "x@y.com", "label": "X"}]),
+    seed_senders_defaults=MagicMock(return_value=6),
+)
+sys.modules.setdefault("bank_senders", _mock_bank_senders)
+_mock_llm_parser = MagicMock(extraer_con_llm=MagicMock(return_value=None))
+sys.modules.setdefault("llm_parser", _mock_llm_parser)
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -34,19 +43,23 @@ def test_sincronizar_requires_gmail_service():
 
 
 def test_sincronizar_returns_all_counters():
-    """sincronizar must include guardados/duplicados/ignorados/errores."""
+    """sincronizar must include guardados/duplicados/ignorados/errores/llm_calls."""
     import sincronizar
     fake_service = MagicMock()
 
-    with patch("sincronizar.obtener_emails_bancarios", return_value=[]), \
-         patch("sincronizar.obtener_email_hashes_existentes", return_value=set()), \
-         patch("sincronizar.obtener_fecha_ultimo_email", return_value="2025/01/01"):
+    with patch.object(sincronizar, "obtener_emails_bancarios", return_value=[]), \
+         patch.object(sincronizar, "obtener_email_hashes_existentes", return_value=set()), \
+         patch.object(sincronizar, "obtener_fecha_ultimo_email", return_value="2025/01/01"), \
+         patch.object(sincronizar, "obtener_senders_activos", return_value=[{"email": "x@y.com", "label": "X"}]):
         result = sincronizar.sincronizar("user-1", fake_service)
     assert "guardados" in result
     assert "duplicados" in result
     assert "ignorados" in result
     assert "errores" in result
-    assert result == {"guardados": 0, "duplicados": 0, "ignorados": 0, "errores": 0}
+    assert result["guardados"] == 0
+    assert result["duplicados"] == 0
+    assert result["ignorados"] == 0
+    assert result["errores"] == 0
 
 
 def test_sincronizar_since_converts_format():
@@ -55,13 +68,14 @@ def test_sincronizar_since_converts_format():
     fake_service = MagicMock()
     captured_fecha = []
 
-    def fake_obtener(fecha_inicio, hashes, service):
+    def fake_obtener(fecha_inicio, hashes, service, senders=None):
         captured_fecha.append(fecha_inicio)
         return []
 
-    with patch("sincronizar.obtener_emails_bancarios", side_effect=fake_obtener), \
-         patch("sincronizar.obtener_email_hashes_existentes", return_value=set()), \
-         patch("sincronizar.obtener_fecha_ultimo_email"):
+    with patch.object(sincronizar, "obtener_emails_bancarios", side_effect=fake_obtener), \
+         patch.object(sincronizar, "obtener_email_hashes_existentes", return_value=set()), \
+         patch.object(sincronizar, "obtener_fecha_ultimo_email", return_value="2025/01/01"), \
+         patch.object(sincronizar, "obtener_senders_activos", return_value=[{"email": "x@y.com", "label": "X"}]):
         sincronizar.sincronizar("user-1", fake_service, since="2026-05-01")
     assert captured_fecha[0] == "2026/05/01"
 
@@ -70,3 +84,133 @@ def test_obtener_emails_requires_service():
     import leer_emails
     with pytest.raises(ValueError):
         leer_emails.obtener_emails_bancarios(fecha_inicio="2026/01/01", hashes_existentes=set(), gmail_service=None)
+
+
+def test_sincronizar_router_regex_path_no_llamada_llm():
+    """Email de sender conocido va al parser regex, NO al LLM."""
+    import sincronizar
+    fake_service = MagicMock()
+
+    emails = [{
+        'banco': 'BCR Tarjeta',
+        'sender': 'bcrtarjestcta@bancobcr.com',
+        'id': 'msg-1',
+        'asunto': 'test',
+        'datos_crudos': {'payload': {}},
+    }]
+
+    llm_called = []
+
+    fake_parser = MagicMock(return_value={
+        "banco": "BCR", "comercio": "X", "monto": "100", "moneda": "CRC",
+        "fecha": "01/01/2026", "tipo": "COMPRA", "tarjeta": "****", "estado": "Aprobada"
+    })
+
+    with patch.object(sincronizar, "obtener_emails_bancarios", return_value=emails), \
+         patch.object(sincronizar, "obtener_email_hashes_existentes", return_value=set()), \
+         patch.object(sincronizar, "obtener_fecha_ultimo_email", return_value="2025/01/01"), \
+         patch.object(sincronizar, "obtener_senders_activos", return_value=[{"email": "bcrtarjestcta@bancobcr.com", "label": "BCR Tarjeta"}]), \
+         patch.object(sincronizar, "guardar_transaccion", return_value="guardado"), \
+         patch.dict(sincronizar.SENDERS_CON_REGEX, {"bcrtarjestcta@bancobcr.com": ("BCR", fake_parser)}, clear=False), \
+         patch.object(sincronizar, "extraer_con_llm", side_effect=lambda _: llm_called.append(True) or None):
+        result = sincronizar.sincronizar("user-1", fake_service)
+
+    assert fake_parser.called
+    assert llm_called == []
+    assert result["guardados"] == 1
+    assert result["llm_calls"] == 0
+
+
+def test_sincronizar_router_llm_path_for_unknown_sender():
+    """Email de sender desconocido va al LLM."""
+    import sincronizar
+    fake_service = MagicMock()
+
+    emails = [{
+        'banco': 'Desconocido',
+        'sender': 'notif@bancopopular.fi.cr',
+        'id': 'msg-2',
+        'asunto': 'test',
+        'datos_crudos': {'payload': {}},
+    }]
+
+    with patch.object(sincronizar, "obtener_emails_bancarios", return_value=emails), \
+         patch.object(sincronizar, "obtener_email_hashes_existentes", return_value=set()), \
+         patch.object(sincronizar, "obtener_fecha_ultimo_email", return_value="2025/01/01"), \
+         patch.object(sincronizar, "obtener_senders_activos", return_value=[{"email": "notif@bancopopular.fi.cr", "label": "Popular"}]), \
+         patch.object(sincronizar, "guardar_transaccion", return_value="guardado"), \
+         patch.object(sincronizar, "extraer_con_llm", return_value={
+             "banco": "LLM", "comercio": "PAGO", "monto": "50000", "moneda": "CRC",
+             "fecha": "10/05/2026", "tipo": "COMPRA", "tarjeta": "N/A", "estado": "Aprobada",
+             "categoria_llm": "Servicios"
+         }), \
+         patch.object(sincronizar, "decodificar_contenido", return_value="email text"):
+        result = sincronizar.sincronizar("user-1", fake_service)
+
+    assert result["guardados"] == 1
+    assert result["llm_calls"] == 1
+
+
+def test_sincronizar_lazy_seed_when_user_has_no_senders():
+    """Si user no tiene senders, se llama a seed_senders_defaults y re-lee."""
+    import sincronizar
+    fake_service = MagicMock()
+
+    seed_called = []
+    call_count = [0]
+    def fake_obtener_activos(_):
+        call_count[0] += 1
+        if call_count[0] == 1:
+            return []
+        return [{"email": "bcrtarjestcta@bancobcr.com", "label": "BCR Tarjeta"}]
+
+    with patch.object(sincronizar, "obtener_emails_bancarios", return_value=[]), \
+         patch.object(sincronizar, "obtener_email_hashes_existentes", return_value=set()), \
+         patch.object(sincronizar, "obtener_fecha_ultimo_email", return_value="2025/01/01"), \
+         patch.object(sincronizar, "obtener_senders_activos", side_effect=fake_obtener_activos), \
+         patch.object(sincronizar, "seed_senders_defaults", side_effect=lambda uid: seed_called.append(uid) or 6):
+        sincronizar.sincronizar("user-1", fake_service)
+
+    assert seed_called == ["user-1"]
+    assert call_count[0] == 2
+
+
+def test_sincronizar_respects_max_llm_calls():
+    """Si llm_calls alcanza MAX, no se llama mas al LLM."""
+    import sincronizar
+    fake_service = MagicMock()
+
+    emails = [
+        {'banco': 'X', 'sender': 'unknown@x.cr', 'id': f'm{i}', 'asunto': '', 'datos_crudos': {'payload': {}}}
+        for i in range(5)
+    ]
+
+    llm_call_count = [0]
+    def fake_llm(_):
+        llm_call_count[0] += 1
+        return None
+
+    with patch.object(sincronizar, "MAX_LLM_CALLS_PER_SYNC", 3), \
+         patch.object(sincronizar, "obtener_emails_bancarios", return_value=emails), \
+         patch.object(sincronizar, "obtener_email_hashes_existentes", return_value=set()), \
+         patch.object(sincronizar, "obtener_fecha_ultimo_email", return_value="2025/01/01"), \
+         patch.object(sincronizar, "obtener_senders_activos", return_value=[{"email": "unknown@x.cr", "label": "X"}]), \
+         patch.object(sincronizar, "extraer_con_llm", side_effect=fake_llm), \
+         patch.object(sincronizar, "decodificar_contenido", return_value="email"):
+        result = sincronizar.sincronizar("user-1", fake_service)
+
+    assert llm_call_count[0] == 3
+    assert result["llm_calls"] == 3
+    assert result["ignorados"] == 5
+
+
+def test_sincronizar_returns_llm_calls_in_result():
+    import sincronizar
+    fake_service = MagicMock()
+    with patch.object(sincronizar, "obtener_emails_bancarios", return_value=[]), \
+         patch.object(sincronizar, "obtener_email_hashes_existentes", return_value=set()), \
+         patch.object(sincronizar, "obtener_fecha_ultimo_email", return_value="2025/01/01"), \
+         patch.object(sincronizar, "obtener_senders_activos", return_value=[{"email": "x@y.com", "label": "X"}]):
+        result = sincronizar.sincronizar("user-1", fake_service)
+    assert "llm_calls" in result
+    assert result["llm_calls"] == 0
