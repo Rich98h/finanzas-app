@@ -6,7 +6,9 @@ import urllib.request
 from contextlib import asynccontextmanager
 from threading import Lock
 
-from fastapi import FastAPI, HTTPException, Header
+from datetime import date, timedelta
+
+from fastapi import FastAPI, HTTPException, Header, Query
 from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from jose import jwt, JWTError
@@ -17,6 +19,7 @@ import gmail_oauth as gox
 from gmail_connect import construir_servicio_gmail
 from sincronizar import sincronizar
 import bank_senders as bs
+import tipos_cambio_store as tcs
 
 # ─── Env ──────────────────────────────────────────────────────────────────────
 SUPABASE_URL        = os.getenv("SUPABASE_URL", "")
@@ -158,6 +161,61 @@ app.add_middleware(
 @app.head("/health")
 async def health():
     return {"status": "ok"}
+
+
+@app.get("/tipos-cambio")
+async def tipos_cambio(
+    from_: str = Query(alias="from"),
+    to:    str = Query(...),
+    authorization: str = Header(None),
+):
+    """
+    Retorna rates CRC/USD para el rango [from, to] inclusive.
+    Query params: from=YYYY-MM-DD, to=YYYY-MM-DD.
+    Lazy fetch del BCCR para fechas hábiles faltantes.
+    Forward-fill para weekends/holidays.
+    """
+    _require_user(authorization)
+    try:
+        fecha_desde = date.fromisoformat(from_)
+        fecha_hasta = date.fromisoformat(to)
+    except ValueError:
+        raise HTTPException(status_code=400, detail={"error": "invalid_date_format", "hint": "use YYYY-MM-DD"})
+    if fecha_hasta < fecha_desde:
+        raise HTTPException(status_code=400, detail={"error": "to_before_from"})
+
+    rates_db = tcs.obtener_rates_rango(fecha_desde, fecha_hasta)
+
+    # Detectar fechas hábiles faltantes (lun=0 a vie=4 en datetime)
+    faltantes_habiles = []
+    d = fecha_desde
+    while d <= fecha_hasta:
+        if d.weekday() < 5 and d not in rates_db:
+            faltantes_habiles.append(d)
+        d += timedelta(days=1)
+
+    if faltantes_habiles:
+        nuevos = tcs.fetch_rates_bccr(min(faltantes_habiles), max(faltantes_habiles))
+        if nuevos:
+            tcs.insertar_rates(nuevos)
+            rates_db = tcs.obtener_rates_rango(fecha_desde, fecha_hasta)
+
+    # Forward-fill para todas las fechas del rango (incluye weekends)
+    result = {}
+    last_rate = None
+    # Pre-cargar rate previo a fecha_desde si no hay nada en rates_db para el inicio
+    if fecha_desde not in rates_db:
+        last_rate = tcs.rate_para_fecha(fecha_desde)
+
+    d = fecha_desde
+    while d <= fecha_hasta:
+        if d in rates_db:
+            last_rate = rates_db[d]
+        if last_rate is not None:
+            result[d.isoformat()] = last_rate
+        d += timedelta(days=1)
+
+    return result
 
 
 @app.get("/auth/gmail/start")
