@@ -37,3 +37,40 @@ SELECT user_id, gmail_email, created_at FROM user_gmail_tokens;
 ```
 
 Debe mostrar la fila del dev.
+
+## backfill_tipos_cambio.py
+
+Backfillea la tabla `tipos_cambio` desde una fecha inicial hasta hoy.
+Idempotente; se puede correr múltiples veces sin problema.
+
+### Uso
+
+```bash
+# venv (sistema Python sirve también)
+.\venv\Scripts\Activate.ps1  # Windows PowerShell
+
+# Env vars de Render
+$env:SUPABASE_URL = "https://dyscwafarhjjmsbvqgps.supabase.co"
+$env:SUPABASE_KEY = "<service_role key>"
+$env:BCCR_TOKEN = "<token registrado en gee.bccr.fi.cr>"
+$env:BCCR_EMAIL = "<email registrado>"
+
+# Default: desde 2025-01-01
+python scripts/backfill_tipos_cambio.py
+
+# Custom desde otra fecha
+python scripts/backfill_tipos_cambio.py 2024-01-01
+```
+
+Esperado:
+```
+Fetching BCCR rates from 2025-01-01 to 2026-05-22...
+  -> Fetched 365 rates
+Inserting into tipos_cambio (UPSERT)...
+OK: 365 rates fetched, 365 rates upserted in DB
+```
+
+Verificar en Supabase:
+```sql
+SELECT count(*), min(fecha), max(fecha) FROM tipos_cambio;
+```
