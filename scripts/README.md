@@ -42,6 +42,7 @@ Debe mostrar la fila del dev.
 
 Backfillea la tabla `tipos_cambio` desde una fecha inicial hasta hoy.
 Idempotente; se puede correr múltiples veces sin problema.
+Usa la API pública de Hacienda CR — no requiere credenciales BCCR.
 
 ### Uso
 
@@ -49,11 +50,9 @@ Idempotente; se puede correr múltiples veces sin problema.
 # venv (sistema Python sirve también)
 .\venv\Scripts\Activate.ps1  # Windows PowerShell
 
-# Env vars de Render
+# Solo necesita las credenciales de Supabase
 $env:SUPABASE_URL = "https://dyscwafarhjjmsbvqgps.supabase.co"
 $env:SUPABASE_KEY = "<service_role key>"
-$env:BCCR_TOKEN = "<token registrado en gee.bccr.fi.cr>"
-$env:BCCR_EMAIL = "<email registrado>"
 
 # Default: desde 2025-01-01
 python scripts/backfill_tipos_cambio.py

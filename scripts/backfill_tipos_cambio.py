@@ -1,14 +1,14 @@
 #!/usr/bin/env python
 """
 One-shot backfill de la tabla tipos_cambio desde una fecha inicial hasta hoy.
-Idempotente via UPSERT.
+Idempotente via UPSERT. Usa la API pública de Hacienda CR (sin credenciales BCCR).
 
 Uso:
     python scripts/backfill_tipos_cambio.py [YYYY-MM-DD]
 
 Default fecha inicial: 2025-01-01
 
-Requiere env vars: SUPABASE_URL, SUPABASE_KEY (service_role), BCCR_TOKEN, BCCR_EMAIL.
+Requiere env vars: SUPABASE_URL, SUPABASE_KEY (service_role).
 """
 import os
 import sys
@@ -19,7 +19,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def _check_env():
-    missing = [v for v in ("SUPABASE_URL", "SUPABASE_KEY", "BCCR_TOKEN", "BCCR_EMAIL") if not os.getenv(v)]
+    missing = [v for v in ("SUPABASE_URL", "SUPABASE_KEY") if not os.getenv(v)]
     if missing:
         print(f"ERROR: missing env vars: {', '.join(missing)}")
         sys.exit(1)
@@ -50,7 +50,7 @@ def main():
     print(f"  -> Fetched {len(rates)} rates")
 
     if not rates:
-        print("WARNING: no rates returned. Check BCCR credentials and network.")
+        print("WARNING: no rates returned. Check network/Hacienda API.")
         sys.exit(1)
 
     print(f"Inserting into tipos_cambio (UPSERT)...")
