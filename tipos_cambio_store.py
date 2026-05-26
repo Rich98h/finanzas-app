@@ -20,12 +20,12 @@ _SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
 _supabase = create_client(_SUPABASE_URL, _SUPABASE_KEY) if _SUPABASE_URL else None
 
 HACIENDA_URL = "https://api.hacienda.go.cr/indicadores/tc/dolar/historico"
-CHUNK_DAYS = 365
+CHUNK_DAYS = 30
 
 
 def fetch_rates_bccr(fecha_desde: date, fecha_hasta: date) -> dict:
     """
-    Fetcha tipos de cambio venta CRC/USD del rango dado, en chunks de 365 días.
+    Fetcha tipos de cambio venta CRC/USD del rango dado, en chunks de 30 días.
     Retorna {date: float}. Los chunks fallidos se omiten (log) sin lanzar excepción.
     """
     result = {}
@@ -44,7 +44,7 @@ def _fetch_chunk(fecha_desde: date, fecha_hasta: date) -> dict:
         with urllib.request.urlopen(url, timeout=30) as resp:
             raw = resp.read()
     except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as e:
-        print(f"[hacienda] fetch error {fecha_desde} → {fecha_hasta}: {e}")
+        print(f"[hacienda] fetch error {fecha_desde} to {fecha_hasta}: {e}")
         return {}
     except Exception as e:
         print(f"[hacienda] unexpected: {type(e).__name__}: {e}")
