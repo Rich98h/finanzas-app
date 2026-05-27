@@ -130,3 +130,40 @@ def test_guardar_sin_categoria_llm_usa_categorizador():
 
     assert captured["categoria"] == "Otros"
     _cat_mock.categorizar.assert_called_once()
+
+
+def test_obtener_transacciones_requires_user_id():
+    with pytest.raises(ValueError, match="user_id"):
+        bd.obtener_transacciones(None)
+
+
+def test_obtener_transacciones_filters_by_user():
+    _mock_client.reset_mock()
+    chain = _mock_client.table.return_value.select.return_value.eq.return_value
+    chain.order.return_value.execute.return_value = MagicMock(data=[])
+    bd.obtener_transacciones("user-1")
+    eq_call = _mock_client.table.return_value.select.return_value.eq.call_args
+    assert eq_call[0] == ("user_id", "user-1")
+
+
+def test_guardar_monto_fuera_de_rango_retorna_error():
+    tx_alto = {**_tx(), "monto": "2000000000"}
+    result = bd.guardar_transaccion(tx_alto, "msg-x", "user-1")
+    assert result == "error"
+
+
+def test_guardar_monto_negativo_retorna_error():
+    tx_neg = {**_tx(), "monto": "-1"}
+    result = bd.guardar_transaccion(tx_neg, "msg-x", "user-1")
+    assert result == "error"
+
+
+def test_guardar_duplicado_detectado_por_codigo_23505():
+    _mock_client.reset_mock()
+    # Clear any side_effect left on insert by previous tests before setting execute side_effect
+    _mock_client.table.return_value.insert.side_effect = None
+    err = Exception("some unrelated message")
+    err.code = '23505'
+    _mock_client.table.return_value.insert.return_value.execute.side_effect = err
+    result = bd.guardar_transaccion(_tx(), "msg-dup", "user-1")
+    assert result == "duplicado"

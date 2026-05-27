@@ -75,10 +75,15 @@ def guardar_transaccion(transaccion, email_id, user_id):
         else:
             categoria = categorizar(transaccion.get('comercio', ''), tipo)
 
+        _monto_raw = transaccion['monto']
+        _monto = float(_monto_raw) if _monto_raw != 'N/A' else 0.0
+        if not (0 <= _monto < 1_000_000_000):
+            raise ValueError(f"Monto fuera de rango: {_monto_raw!r}")
+
         registro = {
             'banco':          transaccion['banco'],
             'comercio':       transaccion['comercio'],
-            'monto':          float(transaccion['monto']) if transaccion['monto'] != 'N/A' else 0,
+            'monto':          _monto,
             'moneda':         transaccion['moneda'],
             'fecha':          transaccion['fecha'],
             'tipo':           tipo,
@@ -94,8 +99,9 @@ def guardar_transaccion(transaccion, email_id, user_id):
         return 'guardado'
 
     except Exception as e:
+        code = getattr(e, 'code', '') or ''
         msg = str(e).lower()
-        if 'duplicate' in msg or 'unique' in msg:
+        if code == '23505' or 'duplicate' in msg or 'unique' in msg:
             return 'duplicado'
         print(f"Error al guardar: {e}")
         return 'error'
@@ -125,19 +131,20 @@ def obtener_fecha_ultimo_email(user_id: str):
     return '2025/01/01'
 
 
-def obtener_transacciones():
-    """
-    Obtiene todas las transacciones de la base de datos,
-    ordenadas de más reciente a más antigua.
-    """
-    resultado = supabase.table('transacciones')\
-        .select('*')\
-        .order('creado_en', desc=True)\
+def obtener_transacciones(user_id: str):
+    if not user_id:
+        raise ValueError("obtener_transacciones: user_id is required")
+    resultado = supabase.table('transacciones') \
+        .select('*') \
+        .eq('user_id', user_id) \
+        .order('creado_en', desc=True) \
         .execute()
-    
     return resultado.data
 
 if __name__ == '__main__':
     # Probamos que la conexión funciona trayendo las transacciones
-    transacciones = obtener_transacciones()
+    # user_id es requerido desde la migración multi-tenant
+    import sys as _sys
+    _uid = _sys.argv[1] if len(_sys.argv) > 1 else None
+    transacciones = obtener_transacciones(_uid)
     print(f"Conexión exitosa. Transacciones en la base de datos: {len(transacciones)}")
