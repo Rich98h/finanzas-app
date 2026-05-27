@@ -106,3 +106,45 @@ def test_tarjeta_na_no_asterisks():
     with patch("llm_parser.urllib.request.urlopen", return_value=_fake_response(llm_response)):
         result = lp.extraer_con_llm("<html>sinpe</html>")
     assert result["tarjeta"] == "N/A"
+
+
+def test_prompt_contains_email_content_delimiters():
+    """The prompt must envelope the email body in XML delimiters."""
+    assert "<email_content>" in lp.PROMPT_TEMPLATE
+    assert "</email_content>" in lp.PROMPT_TEMPLATE
+    assert "{texto}" in lp.PROMPT_TEMPLATE
+    lines = lp.PROMPT_TEMPLATE.splitlines()
+    open_idx  = next(i for i, l in enumerate(lines) if "<email_content>" in l)
+    close_idx = next(i for i, l in enumerate(lines) if "</email_content>" in l)
+    texto_idx = next(i for i, l in enumerate(lines) if "{texto}" in l)
+    assert open_idx < texto_idx < close_idx
+
+
+def test_validar_resultado_rechaza_monto_fuera_de_rango():
+    r = {"es_transaccion": True, "monto": 2_000_000_000, "moneda": "CRC"}
+    assert lp._validar_resultado(r) is False
+
+
+def test_validar_resultado_rechaza_moneda_invalida():
+    r = {"es_transaccion": True, "monto": 100, "moneda": "EUR"}
+    assert lp._validar_resultado(r) is False
+
+
+def test_validar_resultado_acepta_resultado_valido():
+    r = {"es_transaccion": True, "monto": 5000, "moneda": "CRC", "categoria": "Supermercado"}
+    assert lp._validar_resultado(r) is True
+
+
+def test_extraer_con_llm_devuelve_none_si_monto_invalido():
+    import importlib; importlib.reload(lp)
+    llm_response = {
+        "choices": [{"message": {"content": json.dumps({
+            "es_transaccion": True,
+            "comercio": "HACK", "monto": 9_999_999_999, "moneda": "CRC",
+            "tarjeta": "0000", "fecha": "01/01/2026",
+            "tipo": "COMPRA", "categoria": "Supermercado",
+        })}}]
+    }
+    with patch("urllib.request.urlopen", return_value=_fake_response(llm_response)):
+        result = lp.extraer_con_llm("compra en tienda por 5000 colones")
+    assert result is None
