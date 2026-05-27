@@ -145,6 +145,6 @@ def test_extraer_con_llm_devuelve_none_si_monto_invalido():
             "tipo": "COMPRA", "categoria": "Supermercado",
         })}}]
     }
-    with patch("urllib.request.urlopen", return_value=_fake_response(llm_response)):
+    with patch("llm_parser.urllib.request.urlopen", return_value=_fake_response(llm_response)):
         result = lp.extraer_con_llm("compra en tienda por 5000 colones")
     assert result is None

@@ -141,6 +141,10 @@ def extraer_con_llm(html_o_texto: str) -> dict | None:
     monto = parsed.get("monto")
     monto_str = str(monto) if monto not in (None, "N/A") else "N/A"
 
+    if not _validar_resultado(parsed):
+        print(f"[llm_parser] Resultado rechazado por validación: {parsed}")
+        return None
+
     resultado = {
         "banco":          "LLM",
         "comercio":       parsed.get("comercio") or "N/A",
@@ -152,9 +156,5 @@ def extraer_con_llm(html_o_texto: str) -> dict | None:
         "estado":         "Aprobada",
         "categoria_llm":  parsed.get("categoria"),
     }
-
-    if not _validar_resultado(parsed):
-        print(f"[llm_parser] Resultado rechazado por validación: {parsed}")
-        return None
 
     return resultado
