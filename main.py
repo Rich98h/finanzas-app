@@ -1,4 +1,5 @@
 import os
+import base64
 import json
 import time
 import datetime as dt
@@ -133,14 +134,13 @@ def _require_user(authorization):
 # ─── Lifespan ────────────────────────────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    import base64 as _b64
     has_hs256 = SUPABASE_JWT_SECRET and len(SUPABASE_JWT_SECRET) >= 32
     has_jwks  = bool(SUPABASE_URL)
     if not has_hs256 and not has_jwks:
         raise RuntimeError("Neither SUPABASE_JWT_SECRET nor SUPABASE_URL is configured")
 
     try:
-        _key_bytes = _b64.b64decode(os.getenv("GMAIL_TOKEN_ENCRYPTION_KEY", ""))
+        _key_bytes = base64.b64decode(os.getenv("GMAIL_TOKEN_ENCRYPTION_KEY", ""))
         if len(_key_bytes) != 32:
             raise ValueError
     except Exception:
