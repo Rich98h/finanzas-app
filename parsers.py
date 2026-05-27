@@ -29,7 +29,7 @@ def decodificar_contenido(email_crudo):
     Esta función los convierte a texto legible.
     """
     partes = email_crudo.get('payload', {})
-    
+
     # Algunos emails tienen el contenido directo, otros en partes
     if 'parts' in partes:
         for parte in partes['parts']:
@@ -37,14 +37,14 @@ def decodificar_contenido(email_crudo):
                 datos = parte['body'].get('data', '')
                 if datos:
                     # Decodificamos de base64 a texto normal
-                    texto = base64.urlsafe_b64decode(datos).decode('utf-8')
+                    texto = base64.urlsafe_b64decode(datos).decode('utf-8', errors='replace')
                     return texto
     else:
         datos = partes.get('body', {}).get('data', '')
         if datos:
-            texto = base64.urlsafe_b64decode(datos).decode('utf-8')
+            texto = base64.urlsafe_b64decode(datos).decode('utf-8', errors='replace')
             return texto
-    
+
     return ''
 
 def parsear_bac(email_crudo):
