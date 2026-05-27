@@ -3,19 +3,9 @@ import sys
 import pytest
 from unittest.mock import MagicMock
 
-# Setup env vars BEFORE importing
-os.environ.setdefault("GMAIL_TOKEN_ENCRYPTION_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")  # 32 bytes (256-bit) base64
-os.environ.setdefault("SUPABASE_URL", "https://example.supabase.co")
-os.environ.setdefault("SUPABASE_KEY", "dummy")
-
-# Stub supabase to avoid network
-_mock_client = MagicMock()
-_mock_supabase = MagicMock()
-_mock_supabase.create_client.return_value = _mock_client
-sys.modules.setdefault("supabase", _mock_supabase)
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gmail_token_store as gts
+# Keep _mock_client reference pointing at gts._supabase for backward compat with tests below
+_mock_client = gts._supabase
 
 
 def test_save_load_roundtrip():

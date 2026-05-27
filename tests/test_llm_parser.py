@@ -15,10 +15,22 @@ class _StubSoup:
         self._html = html
     def get_text(self, separator=" ", strip=True):
         return self._html
-sys.modules.setdefault("bs4", MagicMock(BeautifulSoup=_StubSoup))
+sys.modules["bs4"] = MagicMock(BeautifulSoup=_StubSoup)
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Ensure we load the real llm_parser, not any stub installed by another test file
+sys.modules.pop("llm_parser", None)
 import llm_parser as lp
+
+
+@pytest.fixture(autouse=True)
+def _restore_llm_parser_in_sys_modules():
+    """
+    Ensure sys.modules["llm_parser"] == lp before each test,
+    so that importlib.reload(lp) works even if another test file
+    replaced sys.modules["llm_parser"] with a stub.
+    """
+    sys.modules["llm_parser"] = lp
+    yield
 
 
 def _fake_response(body_dict, status=200):

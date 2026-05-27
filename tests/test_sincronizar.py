@@ -3,31 +3,24 @@ import sys
 from unittest.mock import MagicMock, patch
 import pytest
 
-os.environ.setdefault("SUPABASE_URL", "https://x.supabase.co")
-os.environ.setdefault("SUPABASE_KEY", "dummy")
-
-# Stubs heavy
-sys.modules.setdefault("dotenv", MagicMock())
-_mock_sb_client = MagicMock()
-sys.modules.setdefault("supabase", MagicMock(create_client=MagicMock(return_value=_mock_sb_client)))
-sys.modules.setdefault("categorizador", MagicMock(categorizar=MagicMock(return_value="Otros")))
-sys.modules.setdefault("bs4", MagicMock(BeautifulSoup=MagicMock(return_value=MagicMock(get_text=MagicMock(return_value="")))))
-sys.modules.setdefault("googleapiclient", MagicMock())
-sys.modules.setdefault("googleapiclient.discovery", MagicMock())
-sys.modules.setdefault("google", MagicMock())
-sys.modules.setdefault("google.oauth2", MagicMock())
-sys.modules.setdefault("google.oauth2.credentials", MagicMock())
+# Stubs heavy — use direct assignment (not setdefault) so conftest-installed stubs
+# are always overridden with test-specific versions where needed
+sys.modules["categorizador"] = MagicMock(categorizar=MagicMock(return_value="Otros"))
+sys.modules["bs4"] = MagicMock(BeautifulSoup=MagicMock(return_value=MagicMock(get_text=MagicMock(return_value=""))))
+sys.modules["googleapiclient"] = MagicMock()
+sys.modules["googleapiclient.discovery"] = MagicMock()
+sys.modules["google"] = MagicMock()
+sys.modules["google.oauth2"] = MagicMock()
+sys.modules["google.oauth2.credentials"] = MagicMock()
 
 # Stubs for new dependencies (bank_senders, llm_parser)
 _mock_bank_senders = MagicMock(
     obtener_senders_activos=MagicMock(return_value=[{"email": "x@y.com", "label": "X"}]),
     seed_senders_defaults=MagicMock(return_value=6),
 )
-sys.modules.setdefault("bank_senders", _mock_bank_senders)
+sys.modules["bank_senders"] = _mock_bank_senders
 _mock_llm_parser = MagicMock(extraer_con_llm=MagicMock(return_value=None))
-sys.modules.setdefault("llm_parser", _mock_llm_parser)
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.modules["llm_parser"] = _mock_llm_parser
 
 
 def test_sincronizar_requires_user_id():

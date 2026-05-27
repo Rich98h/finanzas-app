@@ -3,39 +3,8 @@ import sys
 import os
 from unittest.mock import patch, MagicMock
 
-# Set required env vars before importing the app so it doesn't crash on startup
-os.environ.setdefault("SUPABASE_JWT_SECRET", "test-secret-key-at-least-32-chars-long!!")
-os.environ.setdefault("SUPABASE_URL", "https://example.supabase.co")
-os.environ.setdefault("SUPABASE_KEY", "dummy")
-os.environ.setdefault("GMAIL_TOKEN_ENCRYPTION_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
-os.environ.setdefault("BACKEND_BASE_URL", "https://api.test")
-
-# Stub out heavy third-party modules so the test doesn't need them installed
-# and so the local 'supabase/' CLI directory doesn't shadow the package.
-
-# Supabase mock (local supabase/ dir shadows the real package)
-_supabase_mock = MagicMock()
-_supabase_mock.create_client.return_value = MagicMock()
-sys.modules.setdefault("supabase", _supabase_mock)
-
-# Stub out the entire gmail / leer_emails / sincronizar import chain
-sys.modules.setdefault("gmail_connect", MagicMock())
-sys.modules.setdefault("leer_emails", MagicMock())
-sys.modules.setdefault("parsers", MagicMock())
-sys.modules.setdefault("base_datos", MagicMock())
-sys.modules.setdefault("categorizador", MagicMock())
-sys.modules.setdefault("dotenv", MagicMock())
-sys.modules.setdefault("sincronizar", MagicMock())
-sys.modules.setdefault("gmail_token_store", MagicMock(load_token=MagicMock(return_value=None)))
-sys.modules.setdefault("gmail_oauth", MagicMock())
-sys.modules.setdefault("bank_senders", MagicMock(
-    obtener_senders_activos=MagicMock(return_value=[]),
-    agregar_sender=MagicMock(),
-    desactivar_sender=MagicMock(),
-))
-sys.modules.setdefault("llm_parser", MagicMock())
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+# conftest.py installs supabase + dotenv stubs and env vars before this runs.
+# No local module stubs needed here — all local modules import cleanly with supabase mocked.
 
 from main import app
 from fastapi.testclient import TestClient

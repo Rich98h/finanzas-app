@@ -3,29 +3,30 @@ import sys
 from unittest.mock import MagicMock
 import pytest
 
-os.environ.setdefault("SUPABASE_URL", "https://x.supabase.co")
-os.environ.setdefault("SUPABASE_KEY", "dummy")
-
-_mock_client = MagicMock()
-_mock_supabase = MagicMock()
-_mock_supabase.create_client.return_value = _mock_client
-sys.modules.setdefault("supabase", _mock_supabase)
-sys.modules.setdefault("dotenv", MagicMock())
-
-# Stub categorizador
 _cat_mock = MagicMock()
 _cat_mock.categorizar.return_value = "Otros"
-sys.modules.setdefault("categorizador", _cat_mock)
 
-# Stub llm_parser with CATEGORIAS_VALIDAS
 _CATEGORIAS_VALIDAS = [
     "Supermercado", "Otros", "Restaurantes", "Servicios", "Transporte",
     "Educación", "Salud", "Entretenimiento", "Retiro SINPE", "Transferencia", "Ingresos",
 ]
-sys.modules.setdefault("llm_parser", MagicMock(CATEGORIAS_VALIDAS=_CATEGORIAS_VALIDAS))
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import base_datos as bd
+# Keep _mock_client reference pointing at bd.supabase for backward compat with tests below
+_mock_client = bd.supabase
+
+
+@pytest.fixture(autouse=True)
+def _patch_bd_categorizer(monkeypatch):
+    """
+    Patch base_datos's module-level 'categorizar' and 'CATEGORIAS_VALIDAS' bindings
+    so they use _cat_mock regardless of when base_datos was originally imported.
+    Also ensure _mock_client tracks bd.supabase for this test.
+    """
+    monkeypatch.setattr(bd, "categorizar", _cat_mock.categorizar, raising=False)
+    monkeypatch.setattr(bd, "CATEGORIAS_VALIDAS", _CATEGORIAS_VALIDAS, raising=False)
+    monkeypatch.setattr(bd, "supabase", _mock_client, raising=False)
+    yield
 
 
 def _tx():

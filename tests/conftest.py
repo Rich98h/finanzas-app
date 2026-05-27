@@ -1,44 +1,71 @@
 """
-Shared test configuration.
+Aislamiento de mocks compartido para toda la suite.
 
-Problem: when pytest collects test_sincronizar.py before test_base_datos.py,
-the supabase mock registered at module-level in test_sincronizar.py gets into
-sys.modules first. test_base_datos.py's setdefault() then does nothing, so
-_mock_client there is orphaned from the bd.supabase object.
-
-Fix: for each test in test_base_datos, patch bd.supabase to point at
-test_base_datos._mock_client via an autouse fixture.
+Regla: los stubs de paquetes de terceros se instalan UNA vez aquí
+(conftest se importa antes que cualquier test).
+Los mocks de cliente por-test se inyectan con fixtures + monkeypatch.
 """
+import os
 import sys
+from unittest.mock import MagicMock
 import pytest
 
+# ─── Env vars deterministas ANTES de importar la app ─────────────────────────
+os.environ.setdefault("SUPABASE_URL",                 "https://test.supabase.co")
+os.environ.setdefault("SUPABASE_KEY",                 "test-service-role-key")
+os.environ.setdefault("SUPABASE_JWT_SECRET",          "test-secret-key-at-least-32-chars-long!!")
+os.environ.setdefault("GMAIL_TOKEN_ENCRYPTION_KEY",   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+os.environ.setdefault("GMAIL_OAUTH_STATE_SECRET",     "x" * 40)
+os.environ.setdefault("GMAIL_CREDENTIALS_JSON",       '{"web":{"client_id":"cid","client_secret":"cs"}}')
+os.environ.setdefault("BACKEND_BASE_URL",             "https://backend.test")
+os.environ.setdefault("FRONTEND_URL",                 "https://frontend.test")
+os.environ.setdefault("OPENROUTER_API_KEY",           "test-openrouter")
 
-@pytest.fixture(autouse=True)
-def _sync_base_datos_supabase_mock(request):
-    """
-    Before each test in test_base_datos.py, point base_datos.supabase at
-    test_base_datos._mock_client, so that calls to bd.supabase in tests
-    match the mock that the test module controls.
-    """
-    if request.fspath.basename != "test_base_datos.py":
-        yield
-        return
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-    # Import both the test module (to get _mock_client) and base_datos
-    test_bd_module = sys.modules.get("tests.test_base_datos") or sys.modules.get("test_base_datos")
-    if test_bd_module is None:
-        yield
-        return
 
-    import base_datos as bd
-    mock_client = getattr(test_bd_module, "_mock_client", None)
-    if mock_client is None:
-        yield
-        return
-
-    original = bd.supabase
-    bd.supabase = mock_client
+def _real_or_stub(name: str) -> object:
     try:
-        yield
-    finally:
-        bd.supabase = original
+        return __import__(name)
+    except ImportError:
+        return MagicMock(name=name)
+
+
+def _install_thirdparty_stubs():
+    """Install third-party stubs once, authoritatively (not setdefault)."""
+    supabase_stub = MagicMock(name="supabase_module")
+    supabase_stub.create_client.side_effect = lambda *a, **kw: MagicMock(name="supabase_client")
+
+    for name, stub in {
+        "supabase": supabase_stub,
+        "dotenv":   MagicMock(name="dotenv"),
+        "bs4":      _real_or_stub("bs4"),
+    }.items():
+        sys.modules[name] = stub
+
+
+_install_thirdparty_stubs()
+
+
+@pytest.fixture
+def supabase_mock(monkeypatch):
+    """
+    Injects a fresh Supabase client mock into every backend module that holds
+    a module-level reference. monkeypatch restores originals automatically.
+    """
+    import importlib
+    client = MagicMock(name="supabase_client")
+    for mod_name, attr in [
+        ("base_datos",         "supabase"),
+        ("bank_senders",       "_supabase"),
+        ("gmail_token_store",  "_supabase"),
+        ("tipos_cambio_store", "_supabase"),
+        ("main",               "_supabase"),
+    ]:
+        try:
+            mod = importlib.import_module(mod_name)
+        except Exception:
+            continue
+        if hasattr(mod, attr):
+            monkeypatch.setattr(mod, attr, client, raising=False)
+    return client

@@ -5,17 +5,9 @@ from unittest.mock import MagicMock, patch
 from datetime import date
 import pytest
 
-os.environ.setdefault("SUPABASE_URL", "https://x.supabase.co")
-os.environ.setdefault("SUPABASE_KEY", "dummy")
-
-_mock_client = MagicMock()
-_mock_supabase = MagicMock()
-_mock_supabase.create_client.return_value = _mock_client
-sys.modules.setdefault("supabase", _mock_supabase)
-sys.modules.setdefault("dotenv", MagicMock())
-
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import tipos_cambio_store as tcs
+# Keep _mock_client reference pointing at tcs._supabase for backward compat with tests below
+_mock_client = tcs._supabase
 
 
 def _fake_json_response(rates_by_date):

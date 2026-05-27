@@ -3,18 +3,11 @@ import sys
 from unittest.mock import MagicMock
 import pytest
 
-os.environ.setdefault("SUPABASE_URL", "https://x.supabase.co")
-os.environ.setdefault("SUPABASE_KEY", "dummy")
+sys.modules["categorizador"] = MagicMock(categorizar=MagicMock(return_value="Otros"))
 
-_mock_client = MagicMock()
-_mock_supabase = MagicMock()
-_mock_supabase.create_client.return_value = _mock_client
-sys.modules.setdefault("supabase", _mock_supabase)
-sys.modules.setdefault("dotenv", MagicMock())
-sys.modules.setdefault("categorizador", MagicMock(categorizar=MagicMock(return_value="Otros")))
-
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bank_senders as bs
+# Keep _mock_client reference pointing at bs._supabase for backward compat with tests below
+_mock_client = bs._supabase
 
 
 def test_seed_defaults_inserts_six():
