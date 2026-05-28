@@ -1,6 +1,7 @@
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { fetchTransaccionesMes, getTipoCambio, CATEGORIA_COLORES, parseFecha } from '../lib/supabase'
-import { getMasterKey, isUnlocked } from '../crypto/keys'
+import { getTipoCambio, CATEGORIA_COLORES, parseFecha, filtrarPorMes } from '../lib/supabase'
+import { useAllTransacciones } from './useAllTransacciones'
 
 function getMesStr(offset = 0) {
   const d = new Date()
@@ -91,23 +92,16 @@ export function useDashboard() {
     staleTime: 1000 * 60 * 60,
   })
 
-  const { data: txActual = [], isLoading: loadingActual } = useQuery({
-    queryKey: ['transacciones', mesActual, isUnlocked()],
-    queryFn: () => fetchTransaccionesMes(mesActual, getMasterKey()),
-    staleTime: 1000 * 60 * 5,
-  })
+  const { transacciones: all, isLoading } = useAllTransacciones()
 
-  const { data: txAnterior = [], isLoading: loadingAnterior } = useQuery({
-    queryKey: ['transacciones', mesAnterior, isUnlocked()],
-    queryFn: () => fetchTransaccionesMes(mesAnterior, getMasterKey()),
-    staleTime: 1000 * 60 * 5,
-  })
+  const txActual   = useMemo(() => filtrarPorMes(all, mesActual),   [all, mesActual])
+  const txAnterior = useMemo(() => filtrarPorMes(all, mesAnterior), [all, mesAnterior])
 
-  const totalesActual = calcTotales(txActual, tipoCambio)
-  const totalesAnterior = calcTotales(txAnterior, tipoCambio)
-  const topComercios = calcTopComercios(txActual)
-  const categoriasDonut = calcCategoriasDonut(txActual)
-  const gastosSemanas = calcGastosSemanas(txActual, mesActual)
+  const totalesActual    = useMemo(() => calcTotales(txActual, tipoCambio),   [txActual, tipoCambio])
+  const totalesAnterior  = useMemo(() => calcTotales(txAnterior, tipoCambio), [txAnterior, tipoCambio])
+  const topComercios     = useMemo(() => calcTopComercios(txActual),          [txActual])
+  const categoriasDonut  = useMemo(() => calcCategoriasDonut(txActual),        [txActual])
+  const gastosSemanas    = useMemo(() => calcGastosSemanas(txActual, mesActual), [txActual, mesActual])
 
   const diferencia = totalesActual.totalUnificado - totalesAnterior.totalUnificado
   const porcentajeDif = totalesAnterior.totalUnificado
@@ -115,7 +109,7 @@ export function useDashboard() {
     : 0
 
   return {
-    isLoading: loadingActual || loadingAnterior,
+    isLoading,
     mesActual,
     tipoCambio,
     totalesActual,
