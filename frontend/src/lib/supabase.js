@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { encryptTransaction, decryptTransaction } from '../crypto/encrypted-fields.js'
+import { encryptField, encryptTransaction, decryptTransaction } from '../crypto/encrypted-fields.js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseKey = import.meta.env.VITE_SUPABASE_KEY
@@ -312,6 +312,32 @@ export async function crearTransaccion(campos, masterKey) {
     .single()
   if (error) throw error
   return data
+}
+
+export async function actualizarTransaccionCompleta(id, campos, masterKey) {
+  const { monto, moneda, comercio, categoria, fecha, tipo, excluido } = campos
+  if (!masterKey) throw new Error('App bloqueada — desbloqueá para editar')
+  if (!Number.isFinite(monto) || monto <= 0 || monto >= 1e9) throw new Error('Monto inválido')
+  if (!comercio?.trim()) throw new Error('El comercio es requerido')
+
+  const { data: { user }, error: authErr } = await supabase.auth.getUser()
+  if (authErr || !user) throw new Error('Sesión no encontrada')
+
+  const m = await encryptField(masterKey, monto)
+  const c = await encryptField(masterKey, comercio.trim())
+
+  const payload = {
+    monto_cipher: m.cipher, monto_nonce: m.nonce,
+    comercio_cipher: c.cipher, comercio_nonce: c.nonce,
+    monto: null, comercio: null,
+    moneda, fecha, tipo, categoria, excluido,
+  }
+  const { error } = await supabase
+    .from('transacciones')
+    .update(payload)
+    .eq('id', id)
+    .eq('user_id', user.id)
+  if (error) throw error
 }
 
 export async function deleteTransaccion(id) {

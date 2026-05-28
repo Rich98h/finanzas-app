@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   parseFecha, updateTransaccion, categorizarAutomatico,
   crearTransaccion as crearTransaccionDB, deleteTransaccion,
+  actualizarTransaccionCompleta,
 } from '../lib/supabase'
 import { getMasterKey } from '../crypto/keys'
 import { useAllTransacciones } from './useAllTransacciones'
@@ -93,6 +94,19 @@ export function useTransacciones() {
     onError: () => showToast('Error al eliminar', 'error'),
   })
 
+  const editarMutation = useMutation({
+    mutationFn: ({ id, campos }) => actualizarTransaccionCompleta(id, campos, getMasterKey()),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['transacciones'] })
+      showToast('Transacción actualizada', 'success')
+    },
+    onError: (err) => showToast(err.message || 'Error al actualizar', 'error'),
+  })
+
+  const editarTransaccion = useCallback((id, campos) => {
+    editarMutation.mutate({ id, campos })
+  }, [editarMutation])
+
   const crearTransaccion = useCallback((campos) => {
     crearMutation.mutate(campos)
   }, [crearMutation])
@@ -123,5 +137,7 @@ export function useTransacciones() {
     eliminarTransaccion,
     isCreating: crearMutation.isPending,
     isDeleting: eliminarMutation.isPending,
+    editarTransaccion,
+    isEditing: editarMutation.isPending,
   }
 }
