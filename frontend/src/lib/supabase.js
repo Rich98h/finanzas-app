@@ -277,6 +277,12 @@ export async function crearTransaccion(campos, masterKey) {
 }
 
 export async function deleteTransaccion(id) {
-  const { error } = await supabase.from('transacciones').delete().eq('id', id)
+  const { data: { user }, error: authErr } = await supabase.auth.getUser()
+  if (authErr || !user) throw new Error('Sesión no encontrada')
+  const { error } = await supabase
+    .from('transacciones')
+    .delete()
+    .eq('id', id)
+    .eq('user_id', user.id)
   if (error) throw error
 }
