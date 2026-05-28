@@ -1,0 +1,32 @@
+{
+  "planPath": "docs/superpowers/plans/2026-05-27-transacciones-manuales.md",
+  "tasks": [
+    {
+      "id": 1,
+      "subject": "Task 1: Funciones de persistencia en supabase.js",
+      "status": "pending",
+      "description": "**Goal:** Agregar `crearTransaccion(campos, masterKey)` y `deleteTransaccion(id)` a `frontend/src/lib/supabase.js`.\n\n**Files:**\n- Modify: `frontend/src/lib/supabase.js`\n\n**Acceptance Criteria:**\n- [ ] `crearTransaccion` lanza `Error` si `!masterKey`, monto inválido, o `comercio` vacío\n- [ ] Inserta con `monto`/`comercio`/`tarjeta` en NULL y los `*_cipher`/`*_nonce` poblados\n- [ ] Setea `banco='Manual'`, `estado='APROBADA'`, `excluido=false`, `email_id=null`, `email_id_hash=null`\n- [ ] `deleteTransaccion` llama `.delete().eq('id', id)` y propaga el error\n\n**Verify:** Revisión de código + prueba integrada en Task 4.\n\n```json:metadata\n{\"files\": [\"frontend/src/lib/supabase.js\"], \"verifyCommand\": \"Revisión de código + prueba integrada en Task 4\", \"acceptanceCriteria\": [\"crearTransaccion lanza Error si masterKey ausente\", \"inserta monto/comercio/tarjeta=null con *_cipher poblados\", \"deleteTransaccion propaga error de Supabase\"]}\n```"
+    },
+    {
+      "id": 2,
+      "subject": "Task 2: Componente NuevaTransaccionModal",
+      "status": "pending",
+      "description": "**Goal:** Crear `frontend/src/components/NuevaTransaccionModal.jsx`.\n\n**Files:**\n- Create: `frontend/src/components/NuevaTransaccionModal.jsx`\n\n**Acceptance Criteria:**\n- [ ] Bottom-sheet con backdrop blur, handle bar, swipe-down cierra\n- [ ] Toggle Gasto/Ingreso mapea a 'COMPRA'/'DEPOSITO'\n- [ ] Toggle CRC/USD para moneda\n- [ ] Auto-categorización por comercio (hasta que el usuario toque manualmente)\n- [ ] Fecha default hoy; DD/MM/YYYY al guardar\n- [ ] Botón Guardar deshabilitado si monto inválido o comercio vacío\n\n**Verify:** Verificación visual en Task 4.\n\n```json:metadata\n{\"files\": [\"frontend/src/components/NuevaTransaccionModal.jsx\"], \"verifyCommand\": \"Revisión visual en Task 4\", \"acceptanceCriteria\": [\"bottom-sheet con backdrop y swipe-down\", \"toggle Gasto/Ingreso funciona\", \"auto-categorización por comercio\", \"fecha default hoy en DD/MM/YYYY al guardar\"]}\n```"
+    },
+    {
+      "id": 3,
+      "subject": "Task 3: Mutaciones en useTransacciones",
+      "status": "pending",
+      "blockedBy": [1],
+      "description": "**Goal:** Agregar mutaciones `crearTransaccion` y `eliminarTransaccion` al hook `useTransacciones.js`.\n\n**Files:**\n- Modify: `frontend/src/hooks/useTransacciones.js`\n\n**Acceptance Criteria:**\n- [ ] crearTransaccion invalida ['transacciones'] y ['transacciones-lista']\n- [ ] Toast de error muestra err.message\n- [ ] eliminarTransaccion invalida ambas keys, toast 'Transacción eliminada'\n- [ ] Hook expone isCreating e isDeleting\n\n**Verify:** Verificación integrada en Task 4.\n\n```json:metadata\n{\"files\": [\"frontend/src/hooks/useTransacciones.js\"], \"verifyCommand\": \"Verificación integrada en Task 4\", \"acceptanceCriteria\": [\"crearTransaccion invalida ambas query keys\", \"eliminarTransaccion invalida ambas query keys\", \"toast de error muestra err.message\", \"hook expone isCreating e isDeleting\"]}\n```"
+    },
+    {
+      "id": 4,
+      "subject": "Task 4: Wiring — FAB, modal de alta y botón Eliminar",
+      "status": "pending",
+      "blockedBy": [2, 3],
+      "description": "**Goal:** FAB `+` en Movimientos abre NuevaTransaccionModal; botón Eliminar con confirm inline en TransaccionModal.\n\n**Files:**\n- Modify: `frontend/src/pages/Transacciones.jsx`\n- Modify: `frontend/src/components/TransaccionModal.jsx`\n\n**Acceptance Criteria:**\n- [ ] FAB visible y funcional en Movimientos\n- [ ] Alta gasto CRC aparece en lista con banco='Manual'\n- [ ] Alta ingreso USD aparece en verde con '+'\n- [ ] Borrado con confirmación inline elimina la tx\n- [ ] DB muestra monto/comercio/tarjeta=null con *_cipher poblados\n\n**Verify:** `cd frontend && npm run dev` — verificación manual 5 pasos del plan.\n\n```json:metadata\n{\"files\": [\"frontend/src/pages/Transacciones.jsx\", \"frontend/src/components/TransaccionModal.jsx\"], \"verifyCommand\": \"cd frontend && npm run dev\", \"acceptanceCriteria\": [\"FAB visible y funcional en Movimientos\", \"alta gasto CRC aparece en lista\", \"alta ingreso USD aparece en verde\", \"borrado con confirmación elimina la tx\", \"DB monto/comercio/tarjeta=null\"]}\n```"
+    }
+  ],
+  "lastUpdated": "2026-05-27T00:00:00Z"
+}
