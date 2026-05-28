@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { X, Tag } from 'lucide-react'
-import { CATEGORIAS, CATEGORIA_COLORES, categorizarAutomatico } from '../lib/supabase'
+import { CATEGORIAS, CATEGORIA_COLORES, categorizarConReglas } from '../lib/supabase'
+import { useCategorizationRules } from '../hooks/useCategorizationRules'
 
 function todayYMD() {
   const d = new Date()
@@ -27,11 +28,13 @@ export default function NuevaTransaccionModal({ onClose, onSave, isSaving }) {
   const sheetRef = useRef(null)
   const startY = useRef(null)
 
+  const { reglas } = useCategorizationRules()
+
   useEffect(() => {
     if (!categoriaManual && comercio) {
-      setCategoria(categorizarAutomatico(comercio))
+      setCategoria(categorizarConReglas(comercio, reglas))
     }
-  }, [comercio, categoriaManual])
+  }, [comercio, categoriaManual, reglas])
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -39,7 +42,7 @@ export default function NuevaTransaccionModal({ onClose, onSave, isSaving }) {
     if (!esGasto) {
       setCategoria('Ingresos')
     } else {
-      setCategoria(categorizarAutomatico(comercio))
+      setCategoria(categorizarConReglas(comercio, reglas))
     }
   }, [esGasto])
 

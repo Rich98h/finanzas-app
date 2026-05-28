@@ -58,6 +58,17 @@ export function categorizarAutomatico(comercio) {
   return 'Otros'
 }
 
+// Motor combinado: reglas del usuario primero (substring case-insensitive),
+// sino cae al rule-based built-in.
+export function categorizarConReglas(comercio, reglasUsuario = []) {
+  const c = (comercio || '').toLowerCase()
+  for (const r of reglasUsuario) {
+    const pat = (r.pattern || '').toLowerCase()
+    if (pat && c.includes(pat) && CATEGORIAS.includes(r.categoria)) return r.categoria
+  }
+  return categorizarAutomatico(comercio)
+}
+
 // ─── Tipo de cambio BCCR ──────────────────────────────────────────────────
 export async function getTipoCambio() {
   try {
