@@ -312,8 +312,10 @@ export async function actualizarTransaccionCompleta(id, campos, masterKey) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) throw new Error('Sesión no encontrada')
 
-  const m = await encryptField(masterKey, monto)
-  const c = await encryptField(masterKey, comercio.trim())
+  const [m, c] = await Promise.all([
+    encryptField(masterKey, monto),
+    encryptField(masterKey, comercio.trim()),
+  ])
 
   const payload = {
     monto_cipher: m.cipher, monto_nonce: m.nonce,
