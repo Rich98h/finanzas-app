@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Tag, Edit3, EyeOff } from 'lucide-react'
+import { Tag, Edit3, EyeOff, Trash2 } from 'lucide-react'
 import { CATEGORIAS, CATEGORIA_COLORES } from '../lib/supabase'
 import { formatMonto, formatFecha, getIniciales } from './utils'
 
@@ -23,10 +23,11 @@ function ToggleSwitch({ checked, onChange }) {
   )
 }
 
-export default function TransaccionModal({ tx, onClose, onSave, isSaving }) {
+export default function TransaccionModal({ tx, onClose, onSave, isSaving, onDelete, isDeleting }) {
   const [comercio, setComercio] = useState(tx?.comercio || '')
   const [categoria, setCategoria] = useState(tx?.categoria || 'Otros')
   const [excluido, setExcluido] = useState(Boolean(tx?.excluido))
+  const [confirmando, setConfirmando] = useState(false)
   const sheetRef = useRef(null)
 
   useEffect(() => {
@@ -34,6 +35,7 @@ export default function TransaccionModal({ tx, onClose, onSave, isSaving }) {
       setComercio(tx.comercio || '')
       setCategoria(tx.categoria || 'Otros')
       setExcluido(Boolean(tx.excluido))
+      setConfirmando(false)
     }
   }, [tx])
 
@@ -184,6 +186,43 @@ export default function TransaccionModal({ tx, onClose, onSave, isSaving }) {
           >
             {isSaving ? 'Guardando...' : 'Guardar cambios'}
           </button>
+
+          {/* Eliminar transacción */}
+          {onDelete && (
+            <div className="mt-3">
+              {confirmando ? (
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setConfirmando(false)}
+                    className="flex-1 py-3 rounded-ios text-subhead font-semibold
+                               bg-ios-gray6 dark:bg-surface-card-dark2 text-black dark:text-white
+                               active:opacity-70 transition-opacity"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    onClick={() => { onDelete(tx.id); onClose() }}
+                    disabled={isDeleting}
+                    className="flex-1 py-3 rounded-ios text-subhead font-semibold
+                               bg-ios-red text-white active:opacity-70 transition-opacity
+                               disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isDeleting ? 'Eliminando...' : 'Eliminar'}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setConfirmando(true)}
+                  className="w-full flex items-center justify-center gap-2 py-3 rounded-ios
+                             text-subhead font-semibold text-ios-red
+                             active:opacity-70 transition-opacity"
+                >
+                  <Trash2 size={16} />
+                  Eliminar transacción
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

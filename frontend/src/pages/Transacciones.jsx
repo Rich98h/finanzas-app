@@ -1,10 +1,12 @@
 import { useState, useCallback, useRef, useMemo } from 'react'
-import { Search, SlidersHorizontal, X, RefreshCw } from 'lucide-react'
+import { Search, SlidersHorizontal, X, RefreshCw, Plus } from 'lucide-react'
 import { useTransacciones } from '../hooks/useTransacciones'
 import { SkeletonList } from '../components/SkeletonCard'
 import TransaccionItem from '../components/TransaccionItem'
 import TransaccionModal from '../components/TransaccionModal'
+import NuevaTransaccionModal from '../components/NuevaTransaccionModal'
 import { CATEGORIAS } from '../lib/supabase'
+import { isUnlocked } from '../crypto/keys'
 import { formatFecha } from '../components/utils'
 import { parseFecha } from '../lib/supabase'
 
@@ -56,12 +58,14 @@ function FilterChip({ label, active, onClear, onClick }) {
 export default function Transacciones() {
   const {
     transacciones, isLoading, filtros, setFiltro,
-    limpiarFiltros, bancos, actualizarTransaccion, isSaving, refetch
+    limpiarFiltros, bancos, actualizarTransaccion, isSaving, refetch,
+    crearTransaccion, eliminarTransaccion, isCreating, isDeleting,
   } = useTransacciones()
 
   const [txSeleccionada, setTxSeleccionada] = useState(null)
   const [showFiltros,    setShowFiltros]    = useState(false)
   const [isRefreshing,   setIsRefreshing]   = useState(false)
+  const [showNueva,      setShowNueva]      = useState(false)
 
   const startY    = useRef(null)
   const contentRef = useRef(null)
@@ -264,8 +268,41 @@ export default function Transacciones() {
           onClose={() => setTxSeleccionada(null)}
           onSave={actualizarTransaccion}
           isSaving={isSaving}
+          onDelete={(id) => {
+            eliminarTransaccion(id)
+            setTxSeleccionada(null)
+          }}
+          isDeleting={isDeleting}
         />
       )}
+
+      {showNueva && (
+        <NuevaTransaccionModal
+          onClose={() => setShowNueva(false)}
+          onSave={(campos) => {
+            crearTransaccion(campos)
+            setShowNueva(false)
+          }}
+          isSaving={isCreating}
+        />
+      )}
+
+      {/* FAB — agregar transacción manual */}
+      <div
+        className="fixed bottom-24 z-40 w-full max-w-md"
+        style={{ left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none' }}
+      >
+        <button
+          onClick={() => setShowNueva(true)}
+          style={{ pointerEvents: 'auto' }}
+          className="absolute right-4 w-14 h-14 rounded-full bg-ios-blue text-white
+                     flex items-center justify-center shadow-lg
+                     active:opacity-80 transition-opacity"
+          aria-label="Agregar transacción manual"
+        >
+          <Plus size={28} />
+        </button>
+      </div>
     </div>
   )
 }
