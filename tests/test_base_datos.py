@@ -204,6 +204,7 @@ def test_sin_reglas_usa_comportamiento_actual():
 
 
 def test_aplicar_reglas_ignora_categoria_invalida():
-    from categorization_rules import aplicar_reglas
+    # Usa la referencia ya enlazada en bd (base_datos se importa antes de que
+    # otros tests stubien sys.modules['categorization_rules']).
     reglas = [{"pattern": "uber", "categoria": "NoExiste"}]
-    assert aplicar_reglas("uber trip", reglas, _CATEGORIAS_VALIDAS) is None
+    assert bd.aplicar_reglas("uber trip", reglas, _CATEGORIAS_VALIDAS) is None
