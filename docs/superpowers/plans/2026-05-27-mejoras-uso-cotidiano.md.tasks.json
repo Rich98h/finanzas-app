@@ -5,14 +5,14 @@
       "id": 5,
       "planTaskNumber": 1,
       "subject": "Task 1: Fuente de verdad — fetchAllTransacciones + useAllTransacciones",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** Crear el fetch único (con `excluido`) y el hook cacheado del que todo derivará.\n\n**Files:**\n- Modify: `frontend/src/lib/supabase.js`\n- Create: `frontend/src/hooks/useAllTransacciones.js`\n\n**Acceptance Criteria:**\n- [ ] fetchAllTransacciones(masterKey) baja todas las filas (incluyendo excluido), descifra fullyEncrypted\n- [ ] filtrarPorMes(txs, 'YYYY-MM') filtra por parseFecha\n- [ ] useAllTransacciones() key ['transacciones', isUnlocked()], staleTime 2min\n\n**Verify:** Revisión + integrada en T2–T4.\n\n```json:metadata\n{\"files\": [\"frontend/src/lib/supabase.js\", \"frontend/src/hooks/useAllTransacciones.js\"], \"verifyCommand\": \"cd frontend && npm run build\"}\n```"
     },
     {
       "id": 6,
       "planTaskNumber": 2,
       "subject": "Task 2: Refactor useTransacciones para derivar de la caché",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [5],
       "description": "**Goal:** Lista deriva de useAllTransacciones con useMemo; bancos derivados; sin fetch propio ni de bancos.\n\n**Files:**\n- Modify: `frontend/src/hooks/useTransacciones.js`\n\n**Acceptance Criteria:**\n- [ ] Lista filtrada deriva con useMemo\n- [ ] bancos derivado (sin query ['bancos'])\n- [ ] Cambiar mes/filtro no fetchea\n- [ ] Mutaciones invalidan solo ['transacciones']\n\n**Verify:** cd frontend && npm run build\n\n```json:metadata\n{\"files\": [\"frontend/src/hooks/useTransacciones.js\"], \"verifyCommand\": \"cd frontend && npm run build\"}\n```"
     },
@@ -20,7 +20,7 @@
       "id": 7,
       "planTaskNumber": 3,
       "subject": "Task 3: Refactor useDashboard (consumir caché + memoizar)",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [5],
       "description": "**Goal:** Dashboard deriva de useAllTransacciones y memoiza cálculos.\n\n**Files:**\n- Modify: `frontend/src/hooks/useDashboard.js`\n\n**Acceptance Criteria:**\n- [ ] txActual/txAnterior con useMemo+filtrarPorMes\n- [ ] Cada cálculo memoizado\n- [ ] Números idénticos y respetan excluido\n\n**Verify:** cd frontend && npm run build\n\n```json:metadata\n{\"files\": [\"frontend/src/hooks/useDashboard.js\"], \"verifyCommand\": \"cd frontend && npm run build\"}\n```"
     },
@@ -28,7 +28,7 @@
       "id": 8,
       "planTaskNumber": 4,
       "subject": "Task 4: Refactor useCategorias (consumir caché → arregla bug + memoizar)",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [5],
       "description": "**Goal:** Categorías deriva de la caché descifrada (totales dejan de dar 0) y memoiza.\n\n**Files:**\n- Modify: `frontend/src/hooks/useCategorias.js`\n\n**Acceptance Criteria:**\n- [ ] resumen y getTransaccionesByCategoria derivan de caché descifrada\n- [ ] Categorías muestra totales con datos cifrados (bug resuelto)\n- [ ] recategorizarLote invalida ['transacciones']\n\n**Verify:** cd frontend && npm run build + manual\n\n```json:metadata\n{\"files\": [\"frontend/src/hooks/useCategorias.js\"], \"verifyCommand\": \"cd frontend && npm run build\"}\n```"
     },
@@ -36,7 +36,7 @@
       "id": 9,
       "planTaskNumber": 5,
       "subject": "Task 5: actualizarTransaccionCompleta + mutación editarTransaccion",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [6],
       "description": "**Goal:** Función que re-cifra monto/comercio al editar, y su mutación en useTransacciones.\n\n**Files:**\n- Modify: `frontend/src/lib/supabase.js`\n- Modify: `frontend/src/hooks/useTransacciones.js`\n\n**Acceptance Criteria:**\n- [ ] Valida (masterKey, monto en rango, comercio) y re-cifra\n- [ ] Update filtra por id Y user_id\n- [ ] useTransacciones expone editarTransaccion + isEditing\n\n**Verify:** Revisión + integrada en T6.\n\n```json:metadata\n{\"files\": [\"frontend/src/lib/supabase.js\", \"frontend/src/hooks/useTransacciones.js\"], \"verifyCommand\": \"cd frontend && npm run build\"}\n```"
     },
@@ -44,7 +44,7 @@
       "id": 10,
       "planTaskNumber": 6,
       "subject": "Task 6: TransaccionModal como editor completo + actualizar callers",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [9],
       "description": "**Goal:** Modal edita monto/moneda/comercio/fecha/tipo/categoría/excluido con re-cifrado; callers usan editarTransaccion.\n\n**Files:**\n- Modify: `frontend/src/components/utils.js`, `TransaccionModal.jsx`, `pages/Transacciones.jsx`, `pages/Categorias.jsx`, `hooks/useTransacciones.js`, `lib/supabase.js`\n\n**Acceptance Criteria:**\n- [ ] Editar comercio cifrado se refleja\n- [ ] Editar monto re-cifra\n- [ ] Editar fecha mueve de mes\n- [ ] SINPE conserva tipo\n- [ ] Eliminar sigue ok\n\n**Verify:** cd frontend && npm run dev → manual\n\n```json:metadata\n{\"files\": [\"frontend/src/components/utils.js\", \"frontend/src/components/TransaccionModal.jsx\", \"frontend/src/pages/Transacciones.jsx\", \"frontend/src/pages/Categorias.jsx\", \"frontend/src/hooks/useTransacciones.js\", \"frontend/src/lib/supabase.js\"], \"verifyCommand\": \"cd frontend && npm run dev\"}\n```"
     },
@@ -52,14 +52,14 @@
       "id": 11,
       "planTaskNumber": 7,
       "subject": "Task 7: Migración 0007_user_categorization_rules",
-      "status": "pending",
+      "status": "completed",
       "description": "**Goal:** Crear tabla con RLS, versionada y aplicada en Supabase.\n\n**Files:**\n- Create: `supabase/migrations/0007_user_categorization_rules.sql`\n\n**Acceptance Criteria:**\n- [ ] .sql commiteado\n- [ ] Tabla con RLS habilitado y 4 policies auth.uid()=user_id\n- [ ] UNIQUE (user_id, lower(pattern))\n\n**Verify:** select policyname, cmd from pg_policies where tablename='user_categorization_rules' → 4 filas.\n\n**Nota:** Si el MCP de Supabase está desconectado, aplicar el SQL desde el dashboard manualmente.\n\n```json:metadata\n{\"files\": [\"supabase/migrations/0007_user_categorization_rules.sql\"], \"verifyCommand\": \"pg_policies check (4 rows)\"}\n```"
     },
     {
       "id": 12,
       "planTaskNumber": 8,
       "subject": "Task 8: Backend — aplicar reglas en el sync",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [11],
       "description": "**Goal:** Backend lee reglas y las aplica en guardar_transaccion con prioridad sobre LLM y built-in.\n\n**Files:**\n- Create: `categorization_rules.py`\n- Modify: `base_datos.py`, `sincronizar.py`, `tests/test_base_datos.py`\n\n**Acceptance Criteria:**\n- [ ] obtener_reglas_usuario filtra active=True\n- [ ] Regla gana sobre LLM y built-in\n- [ ] Sin reglas, comportamiento idéntico\n- [ ] sincronizar baja reglas 1× y las pasa\n\n**Verify:** python -m pytest tests/test_base_datos.py -v → todos PASS\n\n```json:metadata\n{\"files\": [\"categorization_rules.py\", \"base_datos.py\", \"sincronizar.py\", \"tests/test_base_datos.py\"], \"verifyCommand\": \"python -m pytest tests/test_base_datos.py -v\"}\n```"
     },
@@ -67,7 +67,7 @@
       "id": 13,
       "planTaskNumber": 9,
       "subject": "Task 9: Frontend — lib de reglas + motor combinado + hook",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [11],
       "description": "**Goal:** CRUD reglas, categorizarConReglas, useCategorizationRules con re-aplicar.\n\n**Files:**\n- Create: `frontend/src/lib/categorizationRules.js`, `frontend/src/hooks/useCategorizationRules.js`\n- Modify: `frontend/src/lib/supabase.js`, `frontend/src/components/NuevaTransaccionModal.jsx`\n\n**Acceptance Criteria:**\n- [ ] CRUD con user_id\n- [ ] categorizarConReglas prioriza reglas\n- [ ] Hook expone reaplicarReglas\n- [ ] Alta manual usa motor combinado\n\n**Verify:** cd frontend && npm run build\n\n```json:metadata\n{\"files\": [\"frontend/src/lib/categorizationRules.js\", \"frontend/src/hooks/useCategorizationRules.js\", \"frontend/src/lib/supabase.js\", \"frontend/src/components/NuevaTransaccionModal.jsx\"], \"verifyCommand\": \"cd frontend && npm run build\"}\n```"
     },
@@ -75,10 +75,10 @@
       "id": 14,
       "planTaskNumber": 10,
       "subject": "Task 10: UI de gestión de reglas + re-aplicar",
-      "status": "pending",
+      "status": "completed",
       "blockedBy": [13, 5],
       "description": "**Goal:** Pantalla para listar/agregar/borrar reglas + botón Re-aplicar; acceso desde Categorías.\n\n**Files:**\n- Create: `frontend/src/components/ReglasCategorias.jsx`\n- Modify: `frontend/src/pages/Categorias.jsx`\n\n**Acceptance Criteria:**\n- [ ] Botón Reglas abre pantalla\n- [ ] Agregar regla aparece en lista\n- [ ] Borrar regla la quita\n- [ ] Re-aplicar muestra conteo\n\n**Verify:** cd frontend && npm run dev → manual + deploy\n\n```json:metadata\n{\"files\": [\"frontend/src/components/ReglasCategorias.jsx\", \"frontend/src/pages/Categorias.jsx\"], \"verifyCommand\": \"cd frontend && npm run dev\"}\n```"
     }
   ],
-  "lastUpdated": "2026-05-27T12:00:00Z"
+  "lastUpdated": "2026-05-27T18:00:00Z"
 }
