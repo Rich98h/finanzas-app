@@ -6,6 +6,7 @@ import TransaccionModal from '../components/TransaccionModal'
 import { useTransacciones } from '../hooks/useTransacciones'
 import { formatCRC, getNombreMes } from '../components/utils'
 import { CATEGORIAS, CATEGORIA_COLORES } from '../lib/supabase'
+import ReglasCategorias from '../components/ReglasCategorias'
 
 function CategoriaRow({ item, maxTotal, onClick }) {
   const pct = maxTotal > 0 ? (item.total / maxTotal) * 100 : 0
@@ -277,6 +278,7 @@ function CategoriaDetalle({ categoria, onClose }) {
 export default function Categorias() {
   const { resumen, isLoading, mes } = useCategorias()
   const [categoriaActiva, setCategoriaActiva] = useState(null)
+  const [showReglas, setShowReglas] = useState(false)
 
   const totalGeneral = resumen.reduce((a, c) => a + c.total, 0)
   const maxTotal     = resumen[0]?.total || 1
@@ -290,9 +292,17 @@ export default function Categorias() {
                    border-b border-ios-gray5 dark:border-surface-card-dark"
         style={{ backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' }}
       >
-        <div className="pt-safe-header px-4 pb-3 max-w-md mx-auto">
-          <h1 className="text-title2 font-bold text-black dark:text-white leading-none">Categorías</h1>
-          <p className="text-caption1 text-ios-gray mt-1 capitalize">{getNombreMes(mes)}</p>
+        <div className="pt-safe-header px-4 pb-3 max-w-md mx-auto flex items-end justify-between">
+          <div>
+            <h1 className="text-title2 font-bold text-black dark:text-white leading-none">Categorías</h1>
+            <p className="text-caption1 text-ios-gray mt-1 capitalize">{getNombreMes(mes)}</p>
+          </div>
+          <button
+            onClick={() => setShowReglas(true)}
+            className="text-subhead font-semibold text-ios-blue"
+          >
+            Reglas
+          </button>
         </div>
       </div>
 
@@ -354,6 +364,8 @@ export default function Categorias() {
           onClose={() => setCategoriaActiva(null)}
         />
       )}
+
+      {showReglas && <ReglasCategorias onClose={() => setShowReglas(false)} />}
     </div>
   )
 }
