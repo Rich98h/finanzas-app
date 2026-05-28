@@ -238,6 +238,44 @@ export async function encryptPendingRows(masterKey) {
   return count
 }
 
+// Fuente de verdad: baja TODAS las transacciones del usuario una vez,
+// las descifra, y las vistas derivan de acá (Dashboard/Categorías/Lista).
+export async function fetchAllTransacciones(masterKey = null) {
+  const { data, error } = await supabase
+    .from('transacciones')
+    .select([
+      'id', 'banco', 'moneda', 'fecha', 'tipo', 'estado', 'categoria',
+      'creado_en', 'user_id', 'excluido',
+      'monto_cipher', 'monto_nonce',
+      'comercio_cipher', 'comercio_nonce',
+      'tarjeta_cipher', 'tarjeta_nonce',
+    ].join(','))
+    .order('creado_en', { ascending: false })
+    .limit(10000)
+  if (error) throw error
+
+  let rows = data || []
+  if (masterKey) {
+    rows = await Promise.all(
+      rows.map(row => {
+        const fullyEncrypted = row.monto_cipher && row.comercio_cipher && row.tarjeta_cipher
+        return fullyEncrypted ? decryptTransaction(masterKey, row) : row
+      })
+    )
+  }
+  return rows
+}
+
+// Filtra un array de transacciones al mes dado ('YYYY-MM') usando la fecha de la tx.
+export function filtrarPorMes(txs, mesStr) {
+  if (!mesStr) return txs
+  const [year, month] = mesStr.split('-').map(Number)
+  return txs.filter(t => {
+    const d = parseFecha(t.fecha)
+    return d && d.getFullYear() === year && d.getMonth() + 1 === month
+  })
+}
+
 export async function crearTransaccion(campos, masterKey) {
   const { monto, moneda, comercio, categoria, fecha, tipo } = campos
   if (!masterKey) throw new Error('App bloqueada — desbloqueá para agregar transacciones')
