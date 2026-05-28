@@ -1,5 +1,23 @@
 import { parseFecha } from '../lib/supabase'
 
+// 'DD/MM/YYYY' or 'Abr 11, 2026...' → 'YYYY-MM-DD' (for <input type="date">)
+export function fechaToYMD(fechaStr) {
+  const d = parseFecha(fechaStr)
+  if (!d) return ''
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0'),
+  ].join('-')
+}
+
+// 'YYYY-MM-DD' → 'DD/MM/YYYY' (storage format)
+export function ymdToStorage(ymd) {
+  if (!ymd) return ''
+  const [y, m, d] = ymd.split('-')
+  return `${d}/${m}/${y}`
+}
+
 export function formatMonto(monto, moneda = 'CRC') {
   const n = parseFloat(monto) || 0
   if (moneda === 'USD') {

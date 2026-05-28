@@ -57,8 +57,9 @@ function FilterChip({ label, active, onClear, onClick }) {
 export default function Transacciones() {
   const {
     transacciones, isLoading, filtros, setFiltro,
-    limpiarFiltros, bancos, actualizarTransaccion, isSaving, refetch,
+    limpiarFiltros, bancos, refetch,
     crearTransaccion, eliminarTransaccion, isCreating, isDeleting,
+    editarTransaccion, isEditing,
   } = useTransacciones()
 
   const [txSeleccionada, setTxSeleccionada] = useState(null)
@@ -265,8 +266,8 @@ export default function Transacciones() {
         <TransaccionModal
           tx={txSeleccionada}
           onClose={() => setTxSeleccionada(null)}
-          onSave={actualizarTransaccion}
-          isSaving={isSaving}
+          onSave={editarTransaccion}
+          isSaving={isEditing}
           onDelete={(id) => {
             eliminarTransaccion(id)
             setTxSeleccionada(null)

@@ -109,7 +109,7 @@ function CategoriaPicker({ categoriaActual, onPick, onClose }) {
 
 function CategoriaDetalle({ categoria, onClose }) {
   const { getTransaccionesByCategoria, recategorizarLote, isBulkSaving } = useCategorias()
-  const { actualizarTransaccion, isSaving } = useTransacciones()
+  const { editarTransaccion, isEditing } = useTransacciones()
   const [txSeleccionada, setTxSeleccionada] = useState(null)
 
   // Estado del modo selección
@@ -266,8 +266,8 @@ function CategoriaDetalle({ categoria, onClose }) {
         <TransaccionModal
           tx={txSeleccionada}
           onClose={() => setTxSeleccionada(null)}
-          onSave={actualizarTransaccion}
-          isSaving={isSaving}
+          onSave={editarTransaccion}
+          isSaving={isEditing}
         />
       )}
     </div>

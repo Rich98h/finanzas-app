@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  parseFecha, updateTransaccion, categorizarAutomatico,
+  parseFecha,
   crearTransaccion as crearTransaccionDB, deleteTransaccion,
   actualizarTransaccionCompleta,
 } from '../lib/supabase'
@@ -60,22 +60,6 @@ export function useTransacciones() {
     [all]
   )
 
-  const mutation = useMutation({
-    mutationFn: ({ id, campos }) => updateTransaccion(id, campos),
-    onSuccess: (data) => {
-      qc.invalidateQueries({ queryKey: ['transacciones'] })
-      showToast('Transacción actualizada', 'success')
-    },
-    onError: () => showToast('Error al actualizar', 'error'),
-  })
-
-  const actualizarTransaccion = useCallback((id, campos) => {
-    if (campos.comercio && !campos.categoria) {
-      campos.categoria = categorizarAutomatico(campos.comercio)
-    }
-    mutation.mutate({ id, campos })
-  }, [mutation])
-
   const crearMutation = useMutation({
     mutationFn: (campos) => crearTransaccionDB(campos, getMasterKey()),
     onSuccess: () => {
@@ -130,8 +114,6 @@ export function useTransacciones() {
     setFiltro,
     limpiarFiltros,
     bancos,
-    actualizarTransaccion,
-    isSaving: mutation.isPending,
     refetch,
     crearTransaccion,
     eliminarTransaccion,

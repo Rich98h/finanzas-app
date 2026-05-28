@@ -168,17 +168,6 @@ export async function fetchTransaccionesMes(mesStr, masterKey = null) {
   return fetchTransacciones({ mes: mesStr }, masterKey)
 }
 
-export async function updateTransaccion(id, campos) {
-  const { data, error } = await supabase
-    .from('transacciones')
-    .update(campos)
-    .eq('id', id)
-    .select()
-    .single()
-  if (error) throw error
-  return data
-}
-
 // Actualiza la categoría de varias transacciones a la vez.
 // Útil para limpiar transacciones sin categorizar en lote.
 export async function updateTransaccionesBatch(ids, categoria) {
