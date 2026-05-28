@@ -237,3 +237,46 @@ export async function encryptPendingRows(masterKey) {
   }
   return count
 }
+
+export async function crearTransaccion(campos, masterKey) {
+  const { monto, moneda, comercio, categoria, fecha, tipo } = campos
+  if (!masterKey) throw new Error('App bloqueada — desbloqueá para agregar transacciones')
+  if (!Number.isFinite(monto) || monto <= 0 || monto >= 1e9)
+    throw new Error('Monto inválido')
+  if (!comercio?.trim()) throw new Error('El comercio es requerido')
+
+  const { data: { user }, error: authErr } = await supabase.auth.getUser()
+  if (authErr || !user) throw new Error('Sesión no encontrada')
+
+  const encrypted = await encryptTransaction(masterKey, { monto, comercio, tarjeta: '' })
+
+  const fila = {
+    banco: 'Manual',
+    moneda,
+    fecha,
+    tipo,
+    estado: 'APROBADA',
+    categoria,
+    excluido: false,
+    email_id: null,
+    email_id_hash: null,
+    user_id: user.id,
+    ...encrypted,
+    monto: null,
+    comercio: null,
+    tarjeta: null,
+  }
+
+  const { data, error } = await supabase
+    .from('transacciones')
+    .insert(fila)
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+export async function deleteTransaccion(id) {
+  const { error } = await supabase.from('transacciones').delete().eq('id', id)
+  if (error) throw error
+}
