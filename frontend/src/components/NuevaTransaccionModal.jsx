@@ -33,6 +33,16 @@ export default function NuevaTransaccionModal({ onClose, onSave, isSaving }) {
     }
   }, [comercio, categoriaManual])
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (categoriaManual) return
+    if (!esGasto) {
+      setCategoria('Ingresos')
+    } else {
+      setCategoria(categorizarAutomatico(comercio))
+    }
+  }, [esGasto])
+
   const handleTouchStart = (e) => { startY.current = e.touches[0].clientY }
   const handleTouchEnd = (e) => {
     if (startY.current === null) return
@@ -69,14 +79,16 @@ export default function NuevaTransaccionModal({ onClose, onSave, isSaving }) {
       />
       <div
         ref={sheetRef}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
         className="relative w-full max-w-md bg-white dark:bg-surface-card-dark
                    rounded-t-[20px] shadow-sheet animate-slide-up
                    max-h-[92vh] overflow-y-auto"
       >
         {/* Handle bar */}
-        <div className="flex justify-center pt-3 pb-2 cursor-grab">
+        <div
+          className="flex justify-center pt-3 pb-2 cursor-grab"
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+        >
           <div className="w-[36px] h-[5px] bg-ios-gray4 dark:bg-surface-card-dark2 rounded-full" />
         </div>
 
