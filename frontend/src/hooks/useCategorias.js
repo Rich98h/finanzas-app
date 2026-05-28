@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { updateTransaccionesBatch, CATEGORIAS, CATEGORIA_COLORES, filtrarPorMes } from '../lib/supabase'
+import { updateTransaccionesBatch, CATEGORIAS, CATEGORIA_COLORES, filtrarPorMes, parseFecha } from '../lib/supabase'
 import { useAllTransacciones } from './useAllTransacciones'
 import { useToast } from './useToast'
 
@@ -42,7 +42,13 @@ export function useCategorias() {
   function getTransaccionesByCategoria(cat) {
     return txs
       .filter(t => catNormalizada(t) === cat)
-      .sort((a, b) => new Date(b.fecha) - new Date(a.fecha))
+      .sort((a, b) => {
+        const da = parseFecha(a.fecha), db = parseFecha(b.fecha)
+        if (!da && !db) return 0
+        if (!da) return 1
+        if (!db) return -1
+        return db - da
+      })
   }
 
   const bulkMutation = useMutation({

@@ -183,10 +183,13 @@ export async function fetchTransaccionesMes(mesStr, masterKey = null) {
 // Útil para limpiar transacciones sin categorizar en lote.
 export async function updateTransaccionesBatch(ids, categoria) {
   if (!ids || ids.length === 0) return []
+  const { data: { user }, error: authErr } = await supabase.auth.getUser()
+  if (authErr || !user) throw new Error('Sesión no encontrada')
   const { data, error } = await supabase
     .from('transacciones')
     .update({ categoria })
     .in('id', ids)
+    .eq('user_id', user.id)
     .select()
   if (error) throw error
   return data

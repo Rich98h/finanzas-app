@@ -38,8 +38,15 @@ export function useCategorizationRules() {
   // actualiza en lote (por grupo de categoría) las que cambian.
   const reapplyMutation = useMutation({
     mutationFn: async (transacciones) => {
+      // Solo aplica a gastos reales: no toca DENEGADA, ingresos (DEPOSITO/Ingresos),
+      // ni transacciones excluidas. Evita que una regla como "SINPE → Transferencias"
+      // convierta un ingreso por SINPE en un gasto.
       const grupos = {}
       for (const t of transacciones) {
+        if (t.estado === 'DENEGADA') continue
+        if (t.tipo === 'DEPOSITO') continue
+        if (t.categoria === 'Ingresos') continue
+        if (t.excluido) continue
         const nueva = categorizarConReglas(t.comercio, reglas)
         if (nueva && nueva !== t.categoria) (grupos[nueva] ||= []).push(t.id)
       }
