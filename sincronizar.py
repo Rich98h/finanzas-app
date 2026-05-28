@@ -5,6 +5,7 @@ from parsers import parsear_bac, parsear_bac_sinpe, parsear_bcr, parsear_bcr_deb
 from base_datos import guardar_transaccion, obtener_fecha_ultimo_email, obtener_email_hashes_existentes
 from bank_senders import obtener_senders_activos, seed_senders_defaults
 from llm_parser import extraer_con_llm
+from categorization_rules import obtener_reglas_usuario
 
 
 # Mapeo de senders conocidos con parser regex (fast path)
@@ -37,6 +38,8 @@ def sincronizar(user_id: str, gmail_service, since: str | None = None):
         print("User sin senders activos -- sembrando defaults...")
         seed_senders_defaults(user_id)
         senders_activos = obtener_senders_activos(user_id)
+
+    reglas_usuario = obtener_reglas_usuario(user_id)
 
     if since:
         fecha_inicio = since.replace("-", "/")
@@ -97,7 +100,7 @@ def sincronizar(user_id: str, gmail_service, since: str | None = None):
             errores += 1
             continue
 
-        resultado = guardar_transaccion(transaccion, email_id, user_id)
+        resultado = guardar_transaccion(transaccion, email_id, user_id, reglas_usuario=reglas_usuario)
         if resultado == 'guardado':
             guardados += 1
             tag = "(LLM)" if used_llm else ""

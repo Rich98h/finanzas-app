@@ -13,7 +13,7 @@ sys.modules["google"] = MagicMock()
 sys.modules["google.oauth2"] = MagicMock()
 sys.modules["google.oauth2.credentials"] = MagicMock()
 
-# Stubs for new dependencies (bank_senders, llm_parser)
+# Stubs for new dependencies (bank_senders, llm_parser, categorization_rules)
 _mock_bank_senders = MagicMock(
     obtener_senders_activos=MagicMock(return_value=[{"email": "x@y.com", "label": "X"}]),
     seed_senders_defaults=MagicMock(return_value=6),
@@ -21,6 +21,10 @@ _mock_bank_senders = MagicMock(
 sys.modules["bank_senders"] = _mock_bank_senders
 _mock_llm_parser = MagicMock(extraer_con_llm=MagicMock(return_value=None))
 sys.modules["llm_parser"] = _mock_llm_parser
+_mock_categorization_rules = MagicMock(
+    obtener_reglas_usuario=MagicMock(return_value=[]),
+)
+sys.modules["categorization_rules"] = _mock_categorization_rules
 
 
 def test_sincronizar_requires_user_id():

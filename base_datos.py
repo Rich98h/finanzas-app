@@ -4,6 +4,7 @@ from supabase import create_client
 from dotenv import load_dotenv
 from categorizador import categorizar
 from llm_parser import CATEGORIAS_VALIDAS
+from categorization_rules import obtener_reglas_usuario, aplicar_reglas
 
 # load_dotenv() lee el archivo .env y carga las variables
 # como si fueran variables del sistema operativo
@@ -55,7 +56,7 @@ def obtener_email_hashes_existentes(user_id: str) -> set:
     return todos
 
 
-def guardar_transaccion(transaccion, email_id, user_id):
+def guardar_transaccion(transaccion, email_id, user_id, reglas_usuario=None):
     """
     user_id es REQUERIDO desde la migración multi-tenant.
     Sin user_id la fila quedaría invisible por RLS.
@@ -67,13 +68,19 @@ def guardar_transaccion(transaccion, email_id, user_id):
 
     try:
         tipo = transaccion.get('tipo', 'COMPRA')
+        comercio = transaccion.get('comercio', '')
 
-        # Categoria: LLM gana si vino y es valida; sino categorizador.py
+        if reglas_usuario is None:
+            reglas_usuario = obtener_reglas_usuario(user_id)
+
+        cat_regla = aplicar_reglas(comercio, reglas_usuario, CATEGORIAS_VALIDAS)
         categoria_llm = transaccion.get('categoria_llm')
-        if categoria_llm and categoria_llm in CATEGORIAS_VALIDAS:
+        if cat_regla:
+            categoria = cat_regla
+        elif categoria_llm and categoria_llm in CATEGORIAS_VALIDAS:
             categoria = categoria_llm
         else:
-            categoria = categorizar(transaccion.get('comercio', ''), tipo)
+            categoria = categorizar(comercio, tipo)
 
         _monto_raw = transaccion['monto']
         _monto = float(_monto_raw) if _monto_raw != 'N/A' else 0.0

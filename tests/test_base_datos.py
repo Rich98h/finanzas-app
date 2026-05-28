@@ -26,6 +26,7 @@ def _patch_bd_categorizer(monkeypatch):
     monkeypatch.setattr(bd, "categorizar", _cat_mock.categorizar, raising=False)
     monkeypatch.setattr(bd, "CATEGORIAS_VALIDAS", _CATEGORIAS_VALIDAS, raising=False)
     monkeypatch.setattr(bd, "supabase", _mock_client, raising=False)
+    monkeypatch.setattr(bd, "obtener_reglas_usuario", lambda uid: [], raising=False)
     yield
 
 
@@ -168,3 +169,41 @@ def test_guardar_duplicado_detectado_por_codigo_23505():
     _mock_client.table.return_value.insert.return_value.execute.side_effect = err
     result = bd.guardar_transaccion(_tx(), "msg-dup", "user-1")
     assert result == "duplicado"
+
+
+def test_regla_usuario_gana_sobre_llm():
+    _mock_client.reset_mock()
+    _mock_client.table.return_value.insert.return_value.execute.return_value = MagicMock()
+    tx = _tx()
+    tx["comercio"] = "UBER TRIP 123"
+    tx["categoria_llm"] = "Salud"
+    reglas = [{"pattern": "uber", "categoria": "Transporte"}]
+    bd.guardar_transaccion(tx, "msg-r1", "user-1", reglas_usuario=reglas)
+    insert_call = _mock_client.table.return_value.insert.call_args[0][0]
+    assert insert_call["categoria"] == "Transporte"
+
+
+def test_regla_usuario_gana_sobre_builtin():
+    _mock_client.reset_mock()
+    _mock_client.table.return_value.insert.return_value.execute.return_value = MagicMock()
+    tx = _tx()
+    tx["comercio"] = "PANADERIA LA ESPIGA"
+    reglas = [{"pattern": "panaderia", "categoria": "Supermercado"}]
+    bd.guardar_transaccion(tx, "msg-r2", "user-1", reglas_usuario=reglas)
+    insert_call = _mock_client.table.return_value.insert.call_args[0][0]
+    assert insert_call["categoria"] == "Supermercado"
+
+
+def test_sin_reglas_usa_comportamiento_actual():
+    _mock_client.reset_mock()
+    _mock_client.table.return_value.insert.return_value.execute.return_value = MagicMock()
+    bd.guardar_transaccion(_tx(), "msg-r3", "user-1", reglas_usuario=[])
+    insert_call = _mock_client.table.return_value.insert.call_args[0][0]
+    # _cat_mock.categorizar.return_value = "Otros" (set in module)
+    assert insert_call["categoria"] == "Otros"
+
+
+def test_aplicar_reglas_ignora_categoria_invalida():
+    from categorization_rules import aplicar_reglas
+    reglas = [{"pattern": "uber", "categoria": "NoExiste"}]
+    assert aplicar_reglas("uber trip", reglas, _CATEGORIAS_VALIDAS) is None
