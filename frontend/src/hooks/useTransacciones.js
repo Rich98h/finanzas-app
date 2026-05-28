@@ -1,10 +1,11 @@
-import { useState, useCallback } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState, useCallback, useMemo } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  fetchTransacciones, fetchBancos, updateTransaccion, categorizarAutomatico,
+  parseFecha, updateTransaccion, categorizarAutomatico,
   crearTransaccion as crearTransaccionDB, deleteTransaccion,
 } from '../lib/supabase'
-import { getMasterKey, isUnlocked } from '../crypto/keys'
+import { getMasterKey } from '../crypto/keys'
+import { useAllTransacciones } from './useAllTransacciones'
 import { useToast } from './useToast'
 
 function getMesActual() {
@@ -25,19 +26,38 @@ export function useTransacciones() {
     busqueda: '',
   })
 
-  const queryKey = ['transacciones-lista', filtros, isUnlocked()]
+  const { transacciones: all, isLoading, refetch } = useAllTransacciones()
 
-  const { data: transacciones = [], isLoading, refetch } = useQuery({
-    queryKey,
-    queryFn: () => fetchTransacciones(filtros, getMasterKey()),
-    staleTime: 1000 * 60 * 2,
-  })
+  const transacciones = useMemo(() => {
+    let rows = all
+    if (filtros.banco)     rows = rows.filter(r => r.banco === filtros.banco)
+    if (filtros.moneda)    rows = rows.filter(r => r.moneda === filtros.moneda)
+    if (filtros.tipo)      rows = rows.filter(r => r.tipo === filtros.tipo)
+    if (filtros.categoria) rows = rows.filter(r => r.categoria === filtros.categoria)
+    if (filtros.busqueda) {
+      const term = filtros.busqueda.toLowerCase()
+      rows = rows.filter(r => (r.comercio || '').toLowerCase().includes(term))
+    }
+    if (filtros.mes) {
+      const [year, month] = filtros.mes.split('-').map(Number)
+      rows = rows.filter(r => {
+        const d = parseFecha(r.fecha)
+        return d && d.getFullYear() === year && d.getMonth() + 1 === month
+      })
+    }
+    return [...rows].sort((a, b) => {
+      const da = parseFecha(a.fecha), db = parseFecha(b.fecha)
+      if (!da && !db) return 0
+      if (!da) return 1
+      if (!db) return -1
+      return db - da
+    })
+  }, [all, filtros])
 
-  const { data: bancos = [] } = useQuery({
-    queryKey: ['bancos'],
-    queryFn: fetchBancos,
-    staleTime: 1000 * 60 * 60,
-  })
+  const bancos = useMemo(
+    () => [...new Set(all.map(r => r.banco).filter(Boolean))].sort(),
+    [all]
+  )
 
   const mutation = useMutation({
     mutationFn: ({ id, campos }) => updateTransaccion(id, campos),
@@ -59,7 +79,6 @@ export function useTransacciones() {
     mutationFn: (campos) => crearTransaccionDB(campos, getMasterKey()),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['transacciones'] })
-      qc.invalidateQueries({ queryKey: ['transacciones-lista'] })
       showToast('Transacción agregada', 'success')
     },
     onError: (err) => showToast(err.message || 'Error al agregar', 'error'),
@@ -69,7 +88,6 @@ export function useTransacciones() {
     mutationFn: (id) => deleteTransaccion(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['transacciones'] })
-      qc.invalidateQueries({ queryKey: ['transacciones-lista'] })
       showToast('Transacción eliminada', 'success')
     },
     onError: () => showToast('Error al eliminar', 'error'),
