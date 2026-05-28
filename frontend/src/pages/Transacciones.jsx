@@ -6,7 +6,6 @@ import TransaccionItem from '../components/TransaccionItem'
 import TransaccionModal from '../components/TransaccionModal'
 import NuevaTransaccionModal from '../components/NuevaTransaccionModal'
 import { CATEGORIAS } from '../lib/supabase'
-import { isUnlocked } from '../crypto/keys'
 import { formatFecha } from '../components/utils'
 import { parseFecha } from '../lib/supabase'
 
