@@ -26,7 +26,7 @@ export default defineConfig({
         description: 'Control de finanzas personales en Costa Rica',
         theme_color: '#1B4332',
         background_color: '#1B4332',
-        display: 'fullscreen',
+        display: 'standalone',
         display_override: ['fullscreen', 'standalone'],
         orientation: 'portrait',
         start_url: '/',
