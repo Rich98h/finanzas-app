@@ -12,22 +12,22 @@ venv\Scripts\activate  # Windows CMD
 # .\venv\Scripts\Activate.ps1  # PowerShell
 
 # Cargar env vars (de .env local o de Render dashboard)
-export SUPABASE_URL="https://dyscwafarhjjmsbvqgps.supabase.co"
+export SUPABASE_URL="https://<project-ref>.supabase.co"
 export SUPABASE_KEY="<service_role key>"
 export GMAIL_TOKEN_JSON='<contenido completo del env var de Render>'
 export GMAIL_CREDENTIALS_JSON='<contenido completo>'
 export GMAIL_TOKEN_ENCRYPTION_KEY="<generar con: openssl rand -base64 32>"
 
 # Correr
-python scripts/migrate_dev_gmail_token.py 2c8ef8d4-ea78-466a-ac56-2ca213e09b4f
+python scripts/migrate_dev_gmail_token.py <user_id>
 ```
 
 Esperado:
 ```
 Verifying token by calling Gmail API...
-  -> Connected as: rich98h@gmail.com
-Saving token for user_id=2c8ef8d4-...
-OK migrated user 2c8ef8d4-... -> rich98h@gmail.com
+  -> Connected as: you@example.com
+Saving token for user_id=<user_id>
+OK migrated user <user_id> -> you@example.com
 ```
 
 ### Verificar en Supabase
@@ -51,7 +51,7 @@ Usa la API pública de Hacienda CR — no requiere credenciales BCCR.
 .\venv\Scripts\Activate.ps1  # Windows PowerShell
 
 # Solo necesita las credenciales de Supabase
-$env:SUPABASE_URL = "https://dyscwafarhjjmsbvqgps.supabase.co"
+$env:SUPABASE_URL = "https://<project-ref>.supabase.co"
 $env:SUPABASE_KEY = "<service_role key>"
 
 # Default: desde 2025-01-01

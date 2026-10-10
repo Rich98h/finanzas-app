@@ -925,7 +925,7 @@ create policy "delete own rules" on user_categorization_rules
 
 - [ ] **Step 2: Aplicar la migración en Supabase**
 
-Vía `mcp__plugin_supabase_supabase__apply_migration` (project_id `dyscwafarhjjmsbvqgps`, name `0007_user_categorization_rules`, query = el SQL de arriba).
+Vía `mcp__plugin_supabase_supabase__apply_migration` (project_id `<project-ref>`, name `0007_user_categorization_rules`, query = el SQL de arriba).
 
 - [ ] **Step 3: Verificar las policies**
 

@@ -64,7 +64,7 @@ def parsear_bac(email_crudo):
     monto = re.search(r'Monto:\s*(CRC|USD)\s*([\d,]*\.[\d]{2})', texto)
     tipo = re.search(r'Tipo de Transacci[oó]n:\s*(\w+)', texto)
     
-    # La tarjeta aparece como "VISA************2282" o "MASTER************2282"
+    # La tarjeta aparece como "VISA************1234" o "MASTER************1234"
     # El patrón busca VISA o MASTER seguido de asteriscos y 4 dígitos
     tarjeta = re.search(r'(VISA|MASTER)\*+(\d{4})', texto)
 
