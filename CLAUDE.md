@@ -49,9 +49,15 @@ GitHub (Rich98h/finanzas-app)
 ### Frontend (React)
 - `frontend/src/pages/Dashboard.jsx` — totales, gráficos y SyncButton
 - `frontend/src/pages/Transacciones.jsx`, `Categorias.jsx` — lista con filtros, transacciones manuales, categorías y reglas del usuario
+- `frontend/src/pages/Onboarding.jsx` (`/onboarding`) — conectar/reconectar Gmail + primer sync. Acá redirige el callback de OAuth
+- `frontend/src/pages/Settings.jsx` (`/settings`) — estado de Gmail, desconectar, agregar/quitar/buscar bancos
 - `frontend/src/pages/Login.jsx`, `Signup.jsx`, `RecoverAccount.jsx` — auth y recuperación con frase de 12 palabras
 - `frontend/src/crypto/` — AES-GCM, Argon2id, clave maestra en memoria
 - `frontend/src/hooks/useAllTransacciones.js` — query única; todas las vistas derivan de acá
+- `frontend/src/lib/api.js` — único punto de entrada al backend: siempre manda el token y lanza `ApiError` con código. No usar `fetch` directo
+- `frontend/src/lib/sync.js` + `hooks/useSync.js` — sync, cifrado de filas nuevas y refresco. El resultado es la respuesta de `POST /sync`; `/sync/status` solo se usa si se corta la conexión
+- `frontend/src/lib/totales.js` — qué cuenta como gasto y conversión a CRC. Toda pantalla que sume montos usa estas funciones y `useTipoCambio()`
+- `frontend/vercel.json` — manda todas las rutas a `index.html`; sin esto, entrar directo a `/onboarding` da 404
 - `frontend/src/hooks/useDashboard.js` — datos del dashboard via TanStack Query
 - `frontend/src/lib/supabase.js` — cliente Supabase + queries + categorización + cifrado client-side
 
@@ -92,12 +98,13 @@ RLS: SELECT propio.
 
 **Tabla `user_bank_senders`** (lista per-usuario):
 `id, user_id, sender_email, label, active, created_at` con UNIQUE `(user_id, sender_email)`
-RLS: SELECT/INSERT/UPDATE/DELETE propios. Lazy-seedeada con 6 defaults al primer sync.
+RLS: SELECT/INSERT/UPDATE/DELETE propios. Lazy-seedeada con 6 defaults al primer sync o al agregar el primer banco, solo si el user nunca tuvo filas.
 
 **Notas:**
 - **RLS habilitado** en todas: policy `auth.uid() = user_id`.
-- **Dedup transacciones**: UNIQUE compuesto `(user_id, email_id_hash)` (SHA-256 del Gmail message ID). Filas viejas tienen plaintext `email_id` (legacy); nuevas dejan `email_id=NULL`.
+- **Dedup transacciones**: índice único parcial `(user_id, email_id_hash) WHERE email_id_hash IS NOT NULL` (SHA-256 del Gmail message ID). Filas viejas tienen plaintext `email_id` (legacy); nuevas dejan `email_id=NULL`.
 - **Encriptación client-side**: `monto`, `comercio`, `tarjeta` se almacenan en `*_cipher` + `*_nonce` (AES-GCM con master key derivada de password). Plaintext se setea a NULL después de encriptar.
+- **Migraciones**: `0001`–`0008` crean todo lo que usa la app. Producción tiene además `budgets`, `presupuestos` y `user_subscription_overrides`, sin migración porque el código no las usa. No correr `supabase db push` contra producción sin revisar antes qué migraciones figuran como aplicadas: varias no son idempotentes.
 - **PostgREST cap**: 1000 filas/request. Paginar con `.range()` para más.
 
 ## React Query
@@ -115,7 +122,7 @@ Hay una sola query de transacciones: `['transacciones', isUnlocked()]`. Cualquie
 | BCR_SINPE | mensajero@bancobcr.com |
 | CrediSiman | no-reply@simaninternet.net |
 
-**Slow path (LLM via OpenRouter):** cualquier otro sender que el user agregue a `user_bank_senders` desde `/settings/bancos`. El LLM extrae transacción + categoría auto. Cap por sync: `MAX_LLM_CALLS_PER_SYNC = 200`.
+**Slow path (LLM via OpenRouter):** cualquier otro sender que el user agregue a `user_bank_senders` desde `/settings`. El LLM extrae transacción + categoría auto. Cap por sync: `MAX_LLM_CALLS_PER_SYNC = 200`.
 
 **Wizard de detección:** `GET /scan-bank-senders` busca en los últimos 90 días de Gmail (cap `MAX_EMAILS_TO_SCAN = 100`) emails con keywords transaccionales, agrupa por sender, marca `high_confidence` si el dominio matchea `CR_BANK_DOMAINS_KNOWN`, sugiere top 15 (filtrando los ya activos).
 
@@ -137,13 +144,11 @@ npm run dev
 - **Sin scheduler**: el sync de cada 6h fue eliminado en el refactor multi-tenant. Sync es 100% manual via JWT. Razón: cada user tiene su propio Gmail token (no compartido). Posible scheduler multi-tenant en fase 2.
 - **Lookback de 7 días**: `obtener_fecha_ultimo_email(user_id)` busca desde 7 días antes de la última transacción del user.
 - **UptimeRobot**: Pinguea `/health` cada 5 min para mantener Render despierto (Free tier se duerme tras 15 min).
-- **Google OAuth en modo Testing**: Refresh tokens expiran cada 7 días. Banner amarillo "Reconectá Gmail" cuando pasa. Para production sin warning, pedir Google verification (4-8 semanas, no bloquea beta).
+- **Google OAuth en modo Testing**: Refresh tokens expiran cada 7 días. Cuando pasa, Inicio muestra el aviso "Reconectá tu Gmail". Para production sin warning, pedir Google verification (4-8 semanas, no bloquea beta).
+- **Volver de Google recarga la app** y se pierde la clave maestra (solo vive en memoria). `RequireUnlocked` manda a `/login` con la página de origen y, al entrar, Login vuelve ahí. Nunca guardar la clave para evitarlo.
+- **Tipo de cambio**: `api.hacienda.go.cr/indicadores/tc` → `dolar.venta.valor`. `TC_RESPALDO` (520) solo si la API falla.
 - **Orden de categorización**: reglas del usuario (`user_categorization_rules`) → categoría del LLM si está en `CATEGORIAS_VALIDAS` → `categorizador.py`.
 
 ## Problemas conocidos / pendientes
 - **No hay i18n**: toda la UI está en español hardcodeado.
-- **Service worker (Workbox) NO debe cachear rutas de Supabase** — stripea headers (incluido `apikey`) al reconstruir requests. Mantener `runtimeCaching` solo para APIs externas tipo BCCR. **Hoy `frontend/vite.config.js` sí las cachea (regla `supabase-cache`): revisar.**
-- **Faltan pantallas en el frontend**: conectar Gmail (`/onboarding`), ajustes y gestión de senders (`/settings/bancos`). Los endpoints existen y el callback de OAuth redirige a `/onboarding`, pero esa ruta no está en `App.jsx`.
-- **Migraciones incompletas**: `supabase/migrations/` no crea `user_gmail_tokens`, `user_bank_senders`, `sync_runs` ni `tipos_cambio`, ni la columna `transacciones.excluido`.
-- **Tipo de cambio fijo**: top comercios, categorías y semanas usan 520 en vez del TC real, así que no cuadran con el total unificado.
-- **`/sync/status` sin token**: `Dashboard.jsx` lo consulta sin `Authorization`, recibe 401 y lo interpreta como sync terminado.
+- **Service worker (Workbox) NO debe cachear rutas de Supabase** — stripea headers (incluido `apikey`) al reconstruir requests. Mantener `runtimeCaching` solo para APIs externas tipo BCCR.

@@ -84,7 +84,7 @@ flowchart LR
 
 You need Python 3.11, Node.js, a Supabase project and a Google Cloud OAuth client with the Gmail API enabled.
 
-> **Note:** the migrations in this repo don't yet cover the full schema (see [Status](#status)), so a new Supabase project needs those tables created by hand.
+Create the database by running the files in `supabase/migrations/` in order on a new Supabase project.
 
 **Backend**
 
@@ -136,11 +136,11 @@ python -m pytest tests/ -q
 
 ## Status
 
-A personal project under active development. Next up:
+A personal project under active development.
 
-- [ ] Screens for connecting Gmail and managing bank senders (the API endpoints already exist)
-- [ ] Migrations for `user_gmail_tokens`, `user_bank_senders`, `sync_runs` and `tipos_cambio`, and for the `excluido` column
-- [ ] Use the live exchange rate in every chart (some still use a fixed one)
+- [x] Screens for connecting Gmail and managing bank senders
+- [x] Migrations that cover the full schema
+- [x] Live exchange rate in every total and chart
 - [ ] Frontend tests
 
 ## Author
