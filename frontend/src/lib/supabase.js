@@ -69,15 +69,21 @@ export function categorizarConReglas(comercio, reglasUsuario = []) {
   return categorizarAutomatico(comercio)
 }
 
-// ─── Tipo de cambio BCCR ──────────────────────────────────────────────────
+// ─── Tipo de cambio (Hacienda) ────────────────────────────────────────────
+// Solo se usa mientras carga la API o si falla.
+export const TC_RESPALDO = 520
+
 export async function getTipoCambio() {
   try {
     const res = await fetch('https://api.hacienda.go.cr/indicadores/tc')
     if (!res.ok) throw new Error('Error BCCR')
     const data = await res.json()
-    return parseFloat(data?.venta?.valor || data?.compra?.valor || 520)
-  } catch {
-    return 520 // fallback
+    const valor = parseFloat(data?.dolar?.venta?.valor)
+    if (!(valor > 0)) throw new Error('Respuesta de tipo de cambio inesperada')
+    return valor
+  } catch (e) {
+    console.error('[tipoCambio] usando respaldo:', e)
+    return TC_RESPALDO
   }
 }
 
