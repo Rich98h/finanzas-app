@@ -1,8 +1,10 @@
-import { useState, useEffect, useRef } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { supabase, encryptPendingRows } from '../lib/supabase'
-import { getMasterKey } from '../crypto/keys'
+import { useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useDashboard } from '../hooks/useDashboard'
+import { useSync } from '../hooks/useSync'
+import { useToast } from '../hooks/useToast'
+import { mensajeDeError, requiereGmail } from '../lib/api'
+import { resumenSync } from '../lib/sync'
 import { SkeletonCard, SkeletonChart } from '../components/SkeletonCard'
 import DonutChart from '../components/charts/DonutChart'
 import WeekBarChart from '../components/charts/BarChart'
@@ -11,83 +13,32 @@ import GmailBanner from '../components/GmailBanner'
 import { formatCRC, formatMonto, getNombreMes } from '../components/utils'
 import { TrendingUp, TrendingDown, Minus, Store, RefreshCw } from 'lucide-react'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
-
 // ─── Hook de sincronización ───────────────────────────────────────────────────
 function useSyncButton() {
-  const queryClient = useQueryClient()
-  const [estado, setEstado] = useState('idle') // 'idle' | 'syncing' | 'done' | 'error'
-  const [ultimaSync, setUltimaSync] = useState(() => {
-    const guardado = localStorage.getItem('ultima_sync')
-    return guardado ? new Date(guardado) : null
+  const navigate = useNavigate()
+  const { showToast } = useToast()
+  const { mutate, isPending, isSuccess, isError, reset } = useSync({
+    onSuccess: (resultado) => showToast(resumenSync(resultado)),
+    onError: (err) => {
+      showToast(mensajeDeError(err), 'error')
+      if (requiereGmail(err)) navigate('/onboarding')
+      if (err.codigo === 'sin_sesion') navigate('/login')
+    },
   })
-  const pollRef = useRef(null)
 
-  const detenerPoll = () => {
-    if (pollRef.current) {
-      clearInterval(pollRef.current)
-      pollRef.current = null
-    }
+  // "Listo" / "Error" se muestran 3 segundos y el botón vuelve a su estado normal
+  useEffect(() => {
+    if (!isSuccess && !isError) return
+    const t = setTimeout(reset, 3000)
+    return () => clearTimeout(t)
+  }, [isSuccess, isError, reset])
+
+  const guardado = localStorage.getItem('ultima_sync')
+  return {
+    estado: isPending ? 'syncing' : isSuccess ? 'done' : isError ? 'error' : 'idle',
+    ultimaSync: guardado ? new Date(guardado) : null,
+    sincronizar: () => mutate(),
   }
-
-  const iniciarPoll = () => {
-    detenerPoll()
-    pollRef.current = setInterval(async () => {
-      try {
-        const res = await fetch(`${API_URL}/sync/status`)
-        const data = await res.json()
-        if (!data.en_progreso) {
-          detenerPoll()
-          if (data.ultimo_error) {
-            setEstado('error')
-          } else {
-            const ahora = new Date()
-            setUltimaSync(ahora)
-            localStorage.setItem('ultima_sync', ahora.toISOString())
-            setEstado('done')
-            encryptPendingRows(getMasterKey()).catch(console.error)
-            // Refrescar datos del dashboard automáticamente
-            queryClient.invalidateQueries({ queryKey: ['transacciones'] })
-          }
-          setTimeout(() => setEstado('idle'), 3000)
-        }
-      } catch {
-        detenerPoll()
-        setEstado('error')
-        setTimeout(() => setEstado('idle'), 3000)
-      }
-    }, 2000)
-  }
-
-  const sincronizar = async () => {
-    if (estado === 'syncing') return
-    setEstado('syncing')
-    try {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) {
-        setEstado('error')
-        setTimeout(() => setEstado('idle'), 3000)
-        return
-      }
-      const res = await fetch(`${API_URL}/sync`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${session.access_token}` },
-      })
-      if (!res.ok) {
-        setEstado('error')
-        setTimeout(() => setEstado('idle'), 3000)
-        return
-      }
-      iniciarPoll()
-    } catch {
-      setEstado('error')
-      setTimeout(() => setEstado('idle'), 3000)
-    }
-  }
-
-  useEffect(() => () => detenerPoll(), [])
-
-  return { estado, ultimaSync, sincronizar }
 }
 
 // ─── Componente del botón ─────────────────────────────────────────────────────
