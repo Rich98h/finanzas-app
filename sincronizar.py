@@ -4,7 +4,7 @@ from leer_emails import obtener_emails_bancarios
 from parsers import parsear_bac, parsear_bac_sinpe, parsear_bcr, parsear_bcr_debito, parsear_bcr_sinpe, parsear_credisiman, decodificar_contenido
 from base_datos import guardar_transaccion, obtener_fecha_ultimo_email, obtener_email_hashes_existentes
 from bank_senders import obtener_senders_activos, seed_senders_defaults, tiene_senders
-from llm_parser import extraer_con_llm
+from llm_parser import extraer_con_llm, ErrorLLM
 from categorization_rules import obtener_reglas_usuario
 
 
@@ -57,6 +57,7 @@ def sincronizar(user_id: str, gmail_service, since: str | None = None, until: st
 
     guardados = duplicados = errores = ignorados = 0
     llm_calls = 0
+    fallos_ia = 0   # la IA no respondió: tampoco se sabe qué eran
     pendientes = 0  # sin revisar por el tope de LLM; no son lo mismo que ignorados
 
     for email in emails:
@@ -94,7 +95,11 @@ def sincronizar(user_id: str, gmail_service, since: str | None = None, until: st
                 contenido_texto = decodificar_contenido(datos_crudos)
             except Exception:
                 contenido_texto = ""
-            transaccion = extraer_con_llm(contenido_texto)
+            try:
+                transaccion = extraer_con_llm(contenido_texto)
+            except ErrorLLM:
+                fallos_ia += 1
+                continue
 
         if not transaccion:
             ignorados += 1
@@ -114,13 +119,14 @@ def sincronizar(user_id: str, gmail_service, since: str | None = None, until: st
         else:
             errores += 1
 
-    print(f"\nSync completed: guardados={guardados} duplicados={duplicados} ignorados={ignorados} errores={errores} pendientes={pendientes} llm_calls={llm_calls}")
+    print(f"\nSync completed: guardados={guardados} duplicados={duplicados} ignorados={ignorados} errores={errores} pendientes={pendientes} fallos_ia={fallos_ia} llm_calls={llm_calls}")
     return {
         "guardados":  guardados,
         "duplicados": duplicados,
         "ignorados":  ignorados,
         "errores":    errores,
         "pendientes": pendientes,
+        "fallos_ia":  fallos_ia,
         "llm_calls":  llm_calls,
     }
 

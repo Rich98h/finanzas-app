@@ -46,12 +46,13 @@ export async function cifrarNuevas(masterKey) {
   }
 }
 
-export function resumenSync({ guardados = 0, errores = 0, pendientes = 0 } = {}) {
+export function resumenSync({ guardados = 0, errores = 0, pendientes = 0, fallos_ia = 0 } = {}) {
   const nuevas = guardados === 0 ? 'Sin transacciones nuevas'
     : guardados === 1 ? '1 transacción nueva'
     : `${guardados} transacciones nuevas`
   const partes = [nuevas]
   if (errores) partes.push(`${errores} ${errores === 1 ? 'correo no se pudo' : 'correos no se pudieron'} guardar`)
   if (pendientes) partes.push(`${pendientes} sin revisar: importalos por mes desde Ajustes`)
+  if (fallos_ia) partes.push(`${fallos_ia} sin leer porque falló la IA. Más tarde importá ese mes desde Ajustes`)
   return partes.join('. ')
 }

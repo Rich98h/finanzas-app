@@ -6,7 +6,7 @@ import pytest
 
 # Setup env vars BEFORE importing
 os.environ.setdefault("OPENROUTER_API_KEY", "test-key-123")
-os.environ.setdefault("OPENROUTER_MODEL", "google/gemini-2.5-flash")
+os.environ.setdefault("OPENROUTER_MODEL", "google/gemini-3.5-flash-lite")
 os.environ.setdefault("FRONTEND_URL", "https://test.app")
 
 # Stub bs4 (sistema puede no tenerlo)
@@ -42,10 +42,11 @@ def _fake_response(body_dict, status=200):
     return cm
 
 
-def test_no_api_key_returns_none(monkeypatch):
+def test_no_api_key_lanza_error(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "")
     import importlib; importlib.reload(lp)
-    assert lp.extraer_con_llm("dummy") is None
+    with pytest.raises(lp.ErrorLLM):
+        lp.extraer_con_llm("dummy")
 
 
 def test_happy_path():
@@ -87,18 +88,20 @@ def test_es_transaccion_false_returns_none():
         assert lp.extraer_con_llm("<html>login notification</html>") is None
 
 
-def test_http_error_returns_none():
+def test_http_error_lanza_error():
     import importlib; importlib.reload(lp)
     import urllib.error
-    with patch("llm_parser.urllib.request.urlopen", side_effect=urllib.error.HTTPError("url", 429, "rate limit", {}, None)):
-        assert lp.extraer_con_llm("<html>x</html>") is None
+    with patch("llm_parser.urllib.request.urlopen", side_effect=urllib.error.HTTPError("url", 404, "Not Found", {}, None)), \
+         pytest.raises(lp.ErrorLLM):
+        lp.extraer_con_llm("<html>x</html>")
 
 
-def test_malformed_json_returns_none():
+def test_malformed_json_lanza_error():
     import importlib; importlib.reload(lp)
     bad_response = {"choices": [{"message": {"content": "not valid json {{{"}}]}
-    with patch("llm_parser.urllib.request.urlopen", return_value=_fake_response(bad_response)):
-        assert lp.extraer_con_llm("<html>x</html>") is None
+    with patch("llm_parser.urllib.request.urlopen", return_value=_fake_response(bad_response)), \
+         pytest.raises(lp.ErrorLLM):
+        lp.extraer_con_llm("<html>x</html>")
 
 
 def test_tarjeta_na_no_asterisks():

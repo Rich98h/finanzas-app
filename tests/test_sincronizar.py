@@ -20,7 +20,9 @@ _mock_bank_senders = MagicMock(
     tiene_senders=MagicMock(return_value=False),
 )
 sys.modules["bank_senders"] = _mock_bank_senders
-_mock_llm_parser = MagicMock(extraer_con_llm=MagicMock(return_value=None))
+class _ErrorLLM(Exception):
+    pass
+_mock_llm_parser = MagicMock(extraer_con_llm=MagicMock(return_value=None), ErrorLLM=_ErrorLLM)
 sys.modules["llm_parser"] = _mock_llm_parser
 _mock_categorization_rules = MagicMock(
     obtener_reglas_usuario=MagicMock(return_value=[]),
@@ -232,3 +234,16 @@ def test_todos_los_senders_con_regex_estan_en_minusculas():
     """El sender se normaliza a minúsculas; una clave con mayúsculas nunca matchea y va al LLM."""
     import sincronizar
     assert all(k == k.lower() for k in sincronizar.SENDERS_CON_REGEX)
+
+
+def test_fallo_de_la_ia_se_cuenta_aparte_y_no_como_ignorado():
+    import sincronizar
+    emails = [{"id": f"m{i}", "sender": "unknown@x.cr", "banco": "X", "datos_crudos": {}} for i in range(2)]
+    with patch.object(sincronizar, "obtener_emails_bancarios", return_value=emails), \
+         patch.object(sincronizar, "obtener_email_hashes_existentes", return_value=set()), \
+         patch.object(sincronizar, "obtener_fecha_ultimo_email", return_value="2025/01/01"), \
+         patch.object(sincronizar, "obtener_senders_activos", return_value=[{"email": "unknown@x.cr", "label": "X"}]), \
+         patch.object(sincronizar, "extraer_con_llm", side_effect=[sincronizar.ErrorLLM("HTTP 404"), None]), \
+         patch.object(sincronizar, "decodificar_contenido", return_value="email"):
+        result = sincronizar.sincronizar("user-1", MagicMock())
+    assert (result["fallos_ia"], result["ignorados"]) == (1, 1)

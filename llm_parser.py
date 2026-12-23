@@ -1,5 +1,5 @@
 """
-Fallback parser usando OpenRouter (gemini-2.5-flash).
+Fallback parser usando OpenRouter (modelo en OPENROUTER_MODEL).
 Llamado cuando los regex parsers fallan O cuando el sender es desconocido.
 """
 import os
@@ -9,7 +9,7 @@ import urllib.error
 from bs4 import BeautifulSoup
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
-OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "google/gemini-2.5-flash")
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "google/gemini-3.5-flash-lite")
 APP_URL = os.getenv("FRONTEND_URL", "https://finanzas-app-eight-red.vercel.app")
 
 CATEGORIAS_VALIDAS = [
@@ -44,6 +44,10 @@ pon es_transaccion: false y los demás campos en N/A.
 {texto}
 </email_content>
 """
+
+
+class ErrorLLM(Exception):
+    """La IA no respondió (modelo retirado, sin saldo, red...). No dice nada sobre el email."""
 
 
 def _validar_resultado(r: dict) -> bool:
@@ -88,11 +92,12 @@ def _http_post_json(url: str, headers: dict, body: dict, timeout: int = 20) -> d
 def extraer_con_llm(html_o_texto: str) -> dict | None:
     """
     Extrae transacción de un email usando el LLM.
-    Retorna dict compatible con parsers regex (mismas keys), o None si falla.
+    Retorna dict compatible con parsers regex (mismas keys), o None si el email
+    no es una transacción. Lanza ErrorLLM si la IA no pudo responder.
     """
     if not OPENROUTER_API_KEY:
-        print("[llm_parser] OPENROUTER_API_KEY missing — skipping fallback")
-        return None
+        print("[llm_parser] OPENROUTER_API_KEY missing")
+        raise ErrorLLM("falta OPENROUTER_API_KEY")
 
     # Texto limpio (HTML -> plaintext, cap a 4000 chars para controlar costo)
     soup = BeautifulSoup(html_o_texto, "html.parser")
@@ -122,14 +127,18 @@ def extraer_con_llm(html_o_texto: str) -> dict | None:
         content = result["choices"][0]["message"]["content"]
         parsed = json.loads(content)
     except urllib.error.HTTPError as e:
-        print(f"[llm_parser] HTTP {e.code}: {e.reason}")
-        return None
+        print(f"[llm_parser] HTTP {e.code}: {e.reason} (modelo {OPENROUTER_MODEL})")
+        raise ErrorLLM(f"HTTP {e.code}") from e
     except json.JSONDecodeError as e:
         print(f"[llm_parser] malformed JSON: {e}")
-        return None
+        raise ErrorLLM("respuesta inválida") from e
     except Exception as e:
         print(f"[llm_parser] error: {type(e).__name__}: {e}")
-        return None
+        raise ErrorLLM(type(e).__name__) from e
+
+    if not isinstance(parsed, dict):
+        print("[llm_parser] la respuesta no es un objeto JSON")
+        raise ErrorLLM("respuesta inválida")
 
     if not parsed.get("es_transaccion"):
         return None

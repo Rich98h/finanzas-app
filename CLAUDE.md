@@ -35,13 +35,13 @@ GitHub (Rich98h/finanzas-app)
 
 ### Backend (Python)
 - `main.py` — FastAPI; sin scheduler (sync 100% manual via JWT). Endpoints: `/sync`, `/sync/status`, `/auth/gmail/start`, `/auth/gmail/callback`, `DELETE /auth/gmail`, `/scan-bank-senders`, `/bank-senders` (POST/DELETE)
-- `sincronizar.py` — orquestador per-user; router regex→LLM fallback; retorna `{guardados, duplicados, ignorados, errores, pendientes, llm_calls}`
+- `sincronizar.py` — orquestador per-user; router regex→LLM fallback; retorna `{guardados, duplicados, ignorados, errores, pendientes, fallos_ia, llm_calls}`
 - `leer_emails.py` — recibe `senders` dinámicos (per-user, no hardcoded); devuelve `sender` por email
 - `gmail_connect.py` — `construir_servicio_gmail(refresh_token)` per-request (no singleton)
 - `gmail_token_store.py` — cifra/descifra refresh tokens con AES-GCM (`GMAIL_TOKEN_ENCRYPTION_KEY`)
 - `gmail_oauth.py` — OAuth flow per-user con state JWT (`GMAIL_OAUTH_STATE_SECRET`)
 - `bank_senders.py` — helpers para `user_bank_senders` (lista per-usuario, seed lazy de 6 defaults)
-- `llm_parser.py` — fallback LLM via OpenRouter (`google/gemini-2.5-flash`) para senders desconocidos o regex fallidos; auto-categoriza
+- `llm_parser.py` — fallback LLM via OpenRouter (`google/gemini-3.5-flash-lite`) para senders desconocidos o regex fallidos; auto-categoriza
 - `parsers.py` — 6 parsers regex bancarios (BAC, BAC_SINPE, BCR, BCR_DEBITO, BCR_SINPE, CrediSiman) — fast path para senders conocidos
 - `base_datos.py` — cliente Supabase; `guardar_transaccion(t, email_id, user_id)` con user_id requerido; usa `categoria_llm` si vino del LLM y es válida, sino `categorizador.py`
 - `scripts/migrate_dev_gmail_token.py` — script one-shot que migró el token desktop del dev
@@ -74,7 +74,7 @@ GitHub (Rich98h/finanzas-app)
 | `GMAIL_OAUTH_STATE_SECRET` | 32 bytes random para firmar el JWT del state param del OAuth flow |
 | `BACKEND_BASE_URL` | `https://finanzas-app-cm4j.onrender.com` — usado para construir el redirect URI |
 | `FRONTEND_URL` | URL de Vercel — usado en CORS y en redirects OAuth post-callback |
-| `OPENROUTER_API_KEY` | API key para el LLM parser fallback (`google/gemini-2.5-flash`). Modelo configurable via `OPENROUTER_MODEL` (default ya en código). |
+| `OPENROUTER_API_KEY` | API key para el LLM parser fallback (`google/gemini-3.5-flash-lite`). Modelo configurable via `OPENROUTER_MODEL` (default ya en código). |
 
 ### Vercel (frontend)
 | Variable | Descripción |
