@@ -17,6 +17,7 @@ sys.modules["google.oauth2.credentials"] = MagicMock()
 _mock_bank_senders = MagicMock(
     obtener_senders_activos=MagicMock(return_value=[{"email": "x@y.com", "label": "X"}]),
     seed_senders_defaults=MagicMock(return_value=6),
+    tiene_senders=MagicMock(return_value=False),
 )
 sys.modules["bank_senders"] = _mock_bank_senders
 _mock_llm_parser = MagicMock(extraer_con_llm=MagicMock(return_value=None))
@@ -170,6 +171,18 @@ def test_sincronizar_lazy_seed_when_user_has_no_senders():
 
     assert seed_called == ["user-1"]
     assert call_count[0] == 2
+
+
+def test_sincronizar_no_resiembra_si_el_user_quito_todos_sus_senders():
+    import sincronizar
+    with patch.object(sincronizar, "obtener_emails_bancarios", return_value=[]), \
+         patch.object(sincronizar, "obtener_email_hashes_existentes", return_value=set()), \
+         patch.object(sincronizar, "obtener_fecha_ultimo_email", return_value="2025/01/01"), \
+         patch.object(sincronizar, "obtener_senders_activos", return_value=[]), \
+         patch.object(sincronizar, "tiene_senders", return_value=True), \
+         patch.object(sincronizar, "seed_senders_defaults") as mock_seed:
+        sincronizar.sincronizar("user-1", MagicMock())
+    mock_seed.assert_not_called()
 
 
 def test_sincronizar_respects_max_llm_calls():

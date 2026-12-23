@@ -1,10 +1,11 @@
 import { NavLink } from 'react-router-dom'
-import { LayoutGrid, List, Tag } from 'lucide-react'
+import { LayoutGrid, List, Tag, Settings } from 'lucide-react'
 
 const tabs = [
   { to: '/', icon: LayoutGrid, label: 'Inicio' },
   { to: '/transacciones', icon: List, label: 'Movimientos' },
   { to: '/categorias', icon: Tag, label: 'Categorías' },
+  { to: '/settings', icon: Settings, label: 'Ajustes' },
 ]
 
 export default function BottomNav() {
@@ -22,7 +23,7 @@ export default function BottomNav() {
             to={to}
             end={to === '/'}
             className={({ isActive }) =>
-              `flex flex-col items-center gap-[3px] px-6 py-1 transition-all duration-150
+              `flex flex-col items-center gap-[3px] px-3 py-1 transition-all duration-150
                ${isActive ? 'text-ios-blue' : 'text-ios-gray'}`
             }
           >

@@ -8,6 +8,8 @@ import RequireUnlocked from './components/RequireUnlocked'
 import Dashboard from './pages/Dashboard'
 import Transacciones from './pages/Transacciones'
 import Categorias from './pages/Categorias'
+import Settings from './pages/Settings'
+import Onboarding from './pages/Onboarding'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
 import RecoverAccount from './pages/RecoverAccount'
@@ -48,6 +50,13 @@ export default function App() {
           } />
           <Route path="/categorias" element={
             <RequireAuth><RequireUnlocked><Categorias /></RequireUnlocked></RequireAuth>
+          } />
+          <Route path="/settings" element={
+            <RequireAuth><RequireUnlocked><Settings /></RequireUnlocked></RequireAuth>
+          } />
+          {/* Acá vuelve Google después de autorizar Gmail */}
+          <Route path="/onboarding" element={
+            <RequireAuth><RequireUnlocked><Onboarding /></RequireUnlocked></RequireAuth>
           } />
         </Routes>
         <BottomNav />

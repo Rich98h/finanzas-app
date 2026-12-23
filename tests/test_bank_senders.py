@@ -75,3 +75,15 @@ def test_all_funcs_raise_if_user_id_none():
         bs.agregar_sender(None, "x@y.com", "Label")
     with pytest.raises(ValueError):
         bs.desactivar_sender(None, "x@y.com")
+
+
+def test_tiene_senders_cuenta_tambien_los_inactivos():
+    _mock_client.reset_mock()
+    query = _mock_client.table.return_value.select.return_value.eq
+    query.return_value.limit.return_value.execute.return_value = MagicMock(data=[{"sender_email": "a@b.com"}])
+    assert bs.tiene_senders("user-1") is True
+    # Un solo .eq (user_id): no filtra por active
+    query.assert_called_once_with("user_id", "user-1")
+
+    query.return_value.limit.return_value.execute.return_value = MagicMock(data=[])
+    assert bs.tiene_senders("user-1") is False

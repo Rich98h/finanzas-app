@@ -50,7 +50,7 @@ export default function Signup() {
     try {
       const { confirmed } = await signUp(email.trim(), password, mnemonic)
       if (confirmed) {
-        navigate('/', { replace: true })
+        navigate('/onboarding', { replace: true })
       } else {
         // Email confirmation required — show instructions
         setPaso(3)

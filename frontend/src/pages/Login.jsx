@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
-import { login } from '../lib/auth.js'
+import { login, getSession } from '../lib/auth.js'
+import { leerResultadoOAuth } from '../lib/gmail'
 import { Lock } from 'lucide-react'
 
 export default function Login() {
@@ -8,18 +9,28 @@ export default function Login() {
   const location = useLocation()
   const sesionExpirada = location.state?.motivo === 'sesion_expirada'
 
+  // Página que pidió el login. Al volver de Google trae el resultado en la URL.
+  const from = location.state?.from
+  const oauth = leerResultadoOAuth(from?.search)
+
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
+
+  // Si la sesión sigue viva solo falta la contraseña: no pedir el correo otra vez.
+  useEffect(() => {
+    getSession().then(s => s && setEmail(actual => actual || s.user.email || ''))
+  }, [])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
     setCargando(true)
     try {
-      await login(email.trim(), password)
-      navigate('/', { replace: true })
+      const { primerIngreso } = await login(email.trim(), password)
+      const destino = from ? from.pathname + from.search : '/'
+      navigate(primerIngreso ? '/onboarding' : destino, { replace: true })
     } catch (err) {
       setError(err.message || 'Error al iniciar sesión')
     } finally {
@@ -40,7 +51,16 @@ export default function Login() {
           <p className="text-subhead text-ios-gray mt-1">Inicia sesión para continuar</p>
         </div>
 
-        {sesionExpirada && (
+        {oauth.conectado ? (
+          <div className="mb-4 px-4 py-3 rounded-xl bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 text-subhead">
+            Gmail quedó conectado. Ingresá tu contraseña para seguir. Si usás la app instalada,
+            también podés volver a ella.
+          </div>
+        ) : oauth.error ? (
+          <div className="mb-4 px-4 py-3 rounded-xl bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 text-subhead">
+            {oauth.error} Ingresá tu contraseña para seguir.
+          </div>
+        ) : sesionExpirada && (
           <div className="mb-4 px-4 py-3 rounded-xl bg-yellow-50 dark:bg-yellow-900/20 text-yellow-700 dark:text-yellow-400 text-subhead">
             Sesión expirada. Ingresa tu contraseña para volver a desbloquear.
           </div>

@@ -131,6 +131,10 @@ def _require_user(authorization):
     return _decode_jwt(authorization.removeprefix("Bearer "))
 
 
+def _es_token_gmail_vencido(e: Exception) -> bool:
+    return "invalid_grant" in str(e).lower() or "RefreshError" in type(e).__name__
+
+
 # ─── Lifespan ────────────────────────────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -290,6 +294,9 @@ async def scan_bank_senders(authorization=Header(None)):
         try:
             result = service.users().messages().list(**kwargs).execute()
         except Exception as e:
+            if _es_token_gmail_vencido(e):
+                gts.revoke(user_id)
+                raise HTTPException(status_code=401, detail={"error": "gmail_token_expired"})
             print(f"[scan] Gmail list failed: {e}")
             raise HTTPException(status_code=502, detail={"error": "gmail_scan_failed"})
 
@@ -316,7 +323,8 @@ async def scan_bank_senders(authorization=Header(None)):
         if not page_token:
             break
 
-    activos = {s["email"] for s in bs.obtener_senders_activos(user_id)}
+    # Gmail se compara en minúsculas; hay senders guardados con mayúsculas.
+    activos = {s["email"].lower() for s in bs.obtener_senders_activos(user_id)}
     sugerencias = []
     for email, count in sorted(senders_count.items(), key=lambda x: -x[1])[:15]:
         if email in activos:
@@ -341,6 +349,10 @@ async def add_bank_sender(body: dict, authorization=Header(None)):
     label = (body.get("label") or "").strip()
     if not sender or "@" not in sender or "." not in sender.split("@")[-1] or not label:
         raise HTTPException(status_code=400, detail="sender_email y label requeridos (email valido)")
+    # Sin esto, agregar un banco antes del primer sync dejaría al user sin los
+    # defaults: el sync solo los siembra si no hay ninguna fila.
+    if not bs.tiene_senders(user_id):
+        bs.seed_senders_defaults(user_id)
     bs.agregar_sender(user_id, sender, label)
     return {"status": "ok"}
 
@@ -348,7 +360,9 @@ async def add_bank_sender(body: dict, authorization=Header(None)):
 @app.delete("/bank-senders/{sender_email}")
 async def remove_bank_sender(sender_email: str, authorization=Header(None)):
     user_id = _require_user(authorization)
-    bs.desactivar_sender(user_id, sender_email.strip().lower())
+    # Tal cual está guardado: pasarlo a minúsculas hacía que no encontrara
+    # BCRNotificacion@bancobcr.com y respondiera "ok" sin quitar nada.
+    bs.desactivar_sender(user_id, sender_email.strip())
     return {"status": "ok"}
 
 
@@ -375,8 +389,7 @@ async def trigger_sync(body: dict = None, authorization: str = Header(None)):
         return result
     except Exception as e:
         msg = str(e)
-        is_invalid_grant = "invalid_grant" in msg.lower() or "RefreshError" in type(e).__name__
-        if is_invalid_grant:
+        if _es_token_gmail_vencido(e):
             gts.revoke(user_id)
             _supabase.table("sync_runs").update({
                 "finished_at": dt.datetime.now(dt.timezone.utc).isoformat(),

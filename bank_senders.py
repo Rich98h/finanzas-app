@@ -32,6 +32,18 @@ def obtener_senders_activos(user_id: str) -> list[dict]:
     return [{"email": r["sender_email"], "label": r["label"]} for r in rows]
 
 
+def tiene_senders(user_id: str) -> bool:
+    """True si el user tiene alguna fila, activa o no (o sea: ya fue sembrado)."""
+    if not user_id:
+        raise ValueError("tiene_senders: user_id is required")
+    res = _supabase.table("user_bank_senders") \
+        .select("sender_email") \
+        .eq("user_id", user_id) \
+        .limit(1) \
+        .execute()
+    return bool(res.data)
+
+
 def seed_senders_defaults(user_id: str) -> int:
     """UPSERT idempotente de los 6 conocidos. Retorna count del payload (6)."""
     if not user_id:

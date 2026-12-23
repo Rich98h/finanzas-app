@@ -7,6 +7,7 @@ import { SkeletonCard, SkeletonChart } from '../components/SkeletonCard'
 import DonutChart from '../components/charts/DonutChart'
 import WeekBarChart from '../components/charts/BarChart'
 import ThemeToggle from '../components/ThemeToggle'
+import GmailBanner from '../components/GmailBanner'
 import { formatCRC, formatMonto, getNombreMes } from '../components/utils'
 import { TrendingUp, TrendingDown, Minus, Store, RefreshCw } from 'lucide-react'
 
@@ -216,6 +217,8 @@ export default function Dashboard() {
       </div>
 
       <div className="px-4 pt-4 space-y-4 max-w-md mx-auto animate-fade-in">
+
+        <GmailBanner />
 
         {/* ── Widgets CRC / USD ── */}
         {isLoading ? (

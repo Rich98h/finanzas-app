@@ -3,7 +3,7 @@ from bs4 import BeautifulSoup
 from leer_emails import obtener_emails_bancarios
 from parsers import parsear_bac, parsear_bac_sinpe, parsear_bcr, parsear_bcr_debito, parsear_bcr_sinpe, parsear_credisiman, decodificar_contenido
 from base_datos import guardar_transaccion, obtener_fecha_ultimo_email, obtener_email_hashes_existentes
-from bank_senders import obtener_senders_activos, seed_senders_defaults
+from bank_senders import obtener_senders_activos, seed_senders_defaults, tiene_senders
 from llm_parser import extraer_con_llm
 from categorization_rules import obtener_reglas_usuario
 
@@ -32,10 +32,11 @@ def sincronizar(user_id: str, gmail_service, since: str | None = None):
 
     print(f"Iniciando sincronizacion para user={user_id}...\n")
 
-    # Lazy seed: si user no tiene senders activos, sembramos los 6 defaults
+    # Lazy seed: solo si el user nunca tuvo senders. Si los quitó todos a
+    # propósito, no se los volvemos a activar.
     senders_activos = obtener_senders_activos(user_id)
-    if not senders_activos:
-        print("User sin senders activos -- sembrando defaults...")
+    if not senders_activos and not tiene_senders(user_id):
+        print("User sin senders -- sembrando defaults...")
         seed_senders_defaults(user_id)
         senders_activos = obtener_senders_activos(user_id)
 

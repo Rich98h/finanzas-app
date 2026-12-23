@@ -105,7 +105,7 @@ export async function login(email, password) {
     )
     const masterKey = await importMasterKey(masterKeyBytes)
     setMasterKey(masterKey)
-    return
+    return { primerIngreso: true }
   }
 
   // Normal login: fetch encrypted master key from DB
@@ -124,6 +124,7 @@ export async function login(email, password) {
   )
   const masterKey = await importMasterKey(masterKeyBytes)
   setMasterKey(masterKey)
+  return { primerIngreso: false }
 }
 
 // ─── Recover with phrase ──────────────────────────────────────────────────────
