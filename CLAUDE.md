@@ -17,6 +17,14 @@ GitHub (Rich98h/finanzas-app)
 - Para subir cambios al frontend: `git push origin master:main --force`
 - Para subir cambios al backend: `git push` (va a master)
 
+## Cómo trabajar en este repo
+- Hacé lo que pedí. Si ves otra mejora que valga la pena, anotala al final y no la toqués.
+- Backend: corré una vez los tests de lo que cambiaste (`python -m pytest tests/test_<modulo>.py -q`) y, al terminar, una vez la suite completa (`python -m pytest tests/ -q`).
+- Frontend: no tiene tests. Al terminar, corré `npm run build` una vez desde `frontend/` y decime qué debería revisar yo a mano en el iPhone.
+- No repitás tests que ya pasaron, ni hagás benchmarks o comparaciones entre versión vieja y nueva, salvo que lo pida.
+- Excepción: si el bug es difícil de reproducir o el cambio es riesgoso (migraciones de Supabase, RLS, cifrado, tokens de Gmail, dedup), verificá todo lo que haga falta.
+- Al final, decime qué quedó débil o sin verificar.
+
 ## URLs en producción
 - **Backend API:** `https://finanzas-app-cm4j.onrender.com`
 - **Frontend:** Vercel (ver dashboard de Vercel)
@@ -39,15 +47,11 @@ GitHub (Rich98h/finanzas-app)
 - `scripts/migrate_dev_gmail_token.py` — script one-shot que migró el token desktop del dev
 
 ### Frontend (React)
-- `frontend/src/pages/Dashboard.jsx` — SyncButton + useSyncButton + icono ⚙ → /settings + `<BankSendersBanner />`
-- `frontend/src/pages/Onboarding.jsx` — flow signup → ConnectGmail (OAuth) → InitialSync (primer mes)
-- `frontend/src/pages/Settings.jsx` — Gmail conectado/desconectado + link a /settings/bancos + Cerrar sesión
-- `frontend/src/pages/BankSenders.jsx` — gestión de senders bancarios (agrupados por banco) + sugerencias del scan
-- `frontend/src/components/RequireGmail.jsx` — guard que redirige a /onboarding si no hay Gmail conectado
-- `frontend/src/components/GmailExpiredBanner.jsx` — banner global cuando el refresh token expira
-- `frontend/src/components/BankSendersBanner.jsx` — banner en Dashboard sugiriendo senders nuevos (dismiss 7d, filtra contra activos)
-- `frontend/src/lib/gmailConnection.js` — helpers OAuth (isGmailConnected, startOAuth, disconnect)
-- `frontend/src/lib/bankSenders.js` — helpers CRUD de user_bank_senders
+- `frontend/src/pages/Dashboard.jsx` — totales, gráficos y SyncButton
+- `frontend/src/pages/Transacciones.jsx`, `Categorias.jsx` — lista con filtros, transacciones manuales, categorías y reglas del usuario
+- `frontend/src/pages/Login.jsx`, `Signup.jsx`, `RecoverAccount.jsx` — auth y recuperación con frase de 12 palabras
+- `frontend/src/crypto/` — AES-GCM, Argon2id, clave maestra en memoria
+- `frontend/src/hooks/useAllTransacciones.js` — query única; todas las vistas derivan de acá
 - `frontend/src/hooks/useDashboard.js` — datos del dashboard via TanStack Query
 - `frontend/src/lib/supabase.js` — cliente Supabase + queries + categorización + cifrado client-side
 
@@ -96,13 +100,8 @@ RLS: SELECT/INSERT/UPDATE/DELETE propios. Lazy-seedeada con 6 defaults al primer
 - **Encriptación client-side**: `monto`, `comercio`, `tarjeta` se almacenan en `*_cipher` + `*_nonce` (AES-GCM con master key derivada de password). Plaintext se setea a NULL después de encriptar.
 - **PostgREST cap**: 1000 filas/request. Paginar con `.range()` para más.
 
-## React Query: keys que invalidar después de un sync
-| Página | Key |
-|---|---|
-| Dashboard | `['transacciones', mes, isUnlocked()]` |
-| Transacciones | `['transacciones-lista', filtros, isUnlocked()]` |
-
-Cualquier mutación que afecte transacciones debe invalidar AMBOS prefixes (`['transacciones']` y `['transacciones-lista']`).
+## React Query
+Hay una sola query de transacciones: `['transacciones', isUnlocked()]`. Cualquier mutación que las afecte debe invalidar `['transacciones']`.
 
 ## Bancos integrados
 
@@ -139,10 +138,12 @@ npm run dev
 - **Lookback de 7 días**: `obtener_fecha_ultimo_email(user_id)` busca desde 7 días antes de la última transacción del user.
 - **UptimeRobot**: Pinguea `/health` cada 5 min para mantener Render despierto (Free tier se duerme tras 15 min).
 - **Google OAuth en modo Testing**: Refresh tokens expiran cada 7 días. Banner amarillo "Reconectá Gmail" cuando pasa. Para production sin warning, pedir Google verification (4-8 semanas, no bloquea beta).
-- **LLM gana en categorización**: si vino del LLM y la categoría está en `CATEGORIAS_VALIDAS`, prevalece sobre `categorizador.py`. Sino fallback al rule-based.
+- **Orden de categorización**: reglas del usuario (`user_categorization_rules`) → categoría del LLM si está en `CATEGORIAS_VALIDAS` → `categorizador.py`.
 
 ## Problemas conocidos / pendientes
-- **Mock-isolation cross-test:** `pytest tests/` (sin filtro) falla por contaminación de `sys.modules.setdefault` entre tests. Cada test file pasa individualmente. Limpieza pendiente (refactor de stubs a `tests/conftest.py`).
 - **No hay i18n**: toda la UI está en español hardcodeado.
-- **Service worker (Workbox) NO debe cachear rutas de Supabase** — stripea headers (incluido `apikey`) al reconstruir requests. Mantener `runtimeCaching` solo para APIs externas tipo BCCR.
-- **Onboarding wizard mejorado pendiente**: el actual es funcional pero podría tener language selector + first-sync progress más rico.
+- **Service worker (Workbox) NO debe cachear rutas de Supabase** — stripea headers (incluido `apikey`) al reconstruir requests. Mantener `runtimeCaching` solo para APIs externas tipo BCCR. **Hoy `frontend/vite.config.js` sí las cachea (regla `supabase-cache`): revisar.**
+- **Faltan pantallas en el frontend**: conectar Gmail (`/onboarding`), ajustes y gestión de senders (`/settings/bancos`). Los endpoints existen y el callback de OAuth redirige a `/onboarding`, pero esa ruta no está en `App.jsx`.
+- **Migraciones incompletas**: `supabase/migrations/` no crea `user_gmail_tokens`, `user_bank_senders`, `sync_runs` ni `tipos_cambio`, ni la columna `transacciones.excluido`.
+- **Tipo de cambio fijo**: top comercios, categorías y semanas usan 520 en vez del TC real, así que no cuadran con el total unificado.
+- **`/sync/status` sin token**: `Dashboard.jsx` lo consulta sin `Authorization`, recibe 401 y lo interpreta como sync terminado.
