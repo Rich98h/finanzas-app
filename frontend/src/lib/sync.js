@@ -2,24 +2,29 @@ import { api, ApiError } from './api'
 import { encryptPendingRows } from './supabase'
 
 const ESPERA_MS = 3000
-const MAX_INTENTOS = 100 // ~5 min, igual que el "stalled" del backend
+const MAX_INTENTOS = 300 // ~15 min, igual que SYNC_MAX_SEGUNDOS del backend
 
 // POST /sync responde recién cuando el sync terminó, así que su respuesta ES
 // el resultado. /sync/status solo hace falta si se corta la conexión en el
-// medio (pasa en el celular), porque el servidor sigue trabajando.
+// medio (pasa en el celular: iOS no espera respuestas largas) o si ya había un
+// sync corriendo, porque el servidor sigue trabajando.
 export async function ejecutarSync(since) {
   const inicio = Date.now()
   try {
     return await api('/sync', { method: 'POST', body: since ? { since } : undefined })
   } catch (err) {
-    if (err.codigo !== 'sin_conexion') throw err
+    if (err.codigo !== 'sin_conexion' && err.codigo !== 'sync_en_curso') throw err
     return esperarResultado(inicio)
   }
 }
 
 async function esperarResultado(inicio) {
   for (let i = 0; i < MAX_INTENTOS; i++) {
-    const s = await api('/sync/status')
+    // Un corte breve de red mientras esperamos no significa que el sync falló.
+    const s = await api('/sync/status').catch(err => {
+      if (err.codigo === 'sin_conexion' && i < MAX_INTENTOS - 1) return { en_progreso: true }
+      throw err
+    })
     if (!s.en_progreso) {
       // Si lo último registrado es de antes de tocar el botón, no es este sync.
       const esEste = s.ultima_vez && new Date(s.ultima_vez).getTime() >= inicio

@@ -142,6 +142,7 @@ npm run dev
 - **Render en vez de Railway**: Railway no detectaba Python correctamente por el frontend/package.json en el mismo repo.
 - **Dos ramas (master/main)**: Surgió por tener frontend y backend en el mismo repo con dos plataformas distintas.
 - **Sin scheduler**: el sync de cada 6h fue eliminado en el refactor multi-tenant. Sync es 100% manual via JWT. Razón: cada user tiene su propio Gmail token (no compartido). Posible scheduler multi-tenant en fase 2.
+- **Cuota de Gmail**: hay un límite por minuto y usuario. `leer_emails.py` usa `execute(num_retries=...)` para esperar y seguir, así que un sync con meses atrasados tarda minutos. Por eso `/sync` es `def` (corre en otro hilo) y no `async def`. Los emails se descargan todos antes de guardar: guardar de a poco movería el lookback y se perderían los más viejos si el sync se corta.
 - **Lookback de 7 días**: `obtener_fecha_ultimo_email(user_id)` busca desde 7 días antes de la última transacción del user.
 - **UptimeRobot**: Pinguea `/health` cada 5 min para mantener Render despierto (Free tier se duerme tras 15 min).
 - **Google OAuth en modo Testing**: Refresh tokens expiran cada 7 días. Cuando pasa, Inicio muestra el aviso "Reconectá tu Gmail". Para production sin warning, pedir Google verification (4-8 semanas, no bloquea beta).

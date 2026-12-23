@@ -47,6 +47,7 @@ export function mensajeDeError(err) {
   switch (err?.codigo) {
     case 'gmail_not_connected': return 'Gmail no está conectado. Conectalo para sincronizar.'
     case 'gmail_token_expired': return 'La conexión con Gmail venció. Reconectala para sincronizar.'
+    case 'gmail_rate_limited':  return 'Gmail pidió una pausa por la cantidad de correos. Esperá un par de minutos y probá de nuevo.'
     case 'sin_sesion':          return 'Tu sesión venció. Volvé a iniciar sesión.'
     case 'sin_conexion':        return 'No se pudo contactar al servidor. Revisá tu conexión.'
     case 'sync_sin_confirmar':  return 'Se cortó la conexión y no pudimos confirmar el resultado. Probá de nuevo en unos minutos.'

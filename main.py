@@ -135,6 +135,32 @@ def _es_token_gmail_vencido(e: Exception) -> bool:
     return "invalid_grant" in str(e).lower() or "RefreshError" in type(e).__name__
 
 
+def _es_limite_de_gmail(e: Exception) -> bool:
+    return "ratelimitexceeded" in str(e).lower()
+
+
+# Un sync de varios meses espera la cuota de Gmail y puede llevar minutos.
+SYNC_MAX_SEGUNDOS = 15 * 60
+
+
+def _ultimo_run(user_id: str):
+    res = _supabase.table("sync_runs") \
+        .select("started_at, finished_at, result_json, error_text") \
+        .eq("user_id", user_id) \
+        .order("started_at", desc=True) \
+        .limit(1) \
+        .execute()
+    return res.data[0] if res.data else None
+
+
+def _run_en_progreso(row) -> bool:
+    """Sin terminar y reciente. Si es más viejo, el proceso murió a mitad de camino."""
+    if not row or row["finished_at"] is not None:
+        return False
+    started = dt.datetime.fromisoformat(row["started_at"].replace("Z", "+00:00"))
+    return (dt.datetime.now(dt.timezone.utc) - started).total_seconds() <= SYNC_MAX_SEGUNDOS
+
+
 # ─── Lifespan ────────────────────────────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -366,12 +392,17 @@ async def remove_bank_sender(sender_email: str, authorization=Header(None)):
     return {"status": "ok"}
 
 
+# "def" y no "async def": FastAPI la corre en otro hilo. Con async, el sync
+# bloqueaba todo el servidor, incluidos /sync/status y /health.
 @app.post("/sync")
-async def trigger_sync(body: dict = None, authorization: str = Header(None)):
+def trigger_sync(body: dict = None, authorization: str = Header(None)):
     user_id = _require_user(authorization)
     token = gts.load_token(user_id)
     if not token:
         raise HTTPException(status_code=412, detail={"error": "gmail_not_connected"})
+
+    if _run_en_progreso(_ultimo_run(user_id)):
+        raise HTTPException(status_code=409, detail={"error": "sync_en_curso"})
 
     since = (body or {}).get("since") if body else None
 
@@ -396,6 +427,13 @@ async def trigger_sync(body: dict = None, authorization: str = Header(None)):
                 "error_text": "gmail_token_expired",
             }).eq("id", run_id).execute()
             raise HTTPException(status_code=401, detail={"error": "gmail_token_expired"})
+        if _es_limite_de_gmail(e):
+            print(f"[sync] cuota de Gmail agotada: {msg}")
+            _supabase.table("sync_runs").update({
+                "finished_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "error_text": "gmail_rate_limited",
+            }).eq("id", run_id).execute()
+            raise HTTPException(status_code=429, detail={"error": "gmail_rate_limited"})
         _supabase.table("sync_runs").update({
             "finished_at": dt.datetime.now(dt.timezone.utc).isoformat(),
             "error_text": msg,
@@ -406,24 +444,14 @@ async def trigger_sync(body: dict = None, authorization: str = Header(None)):
 @app.get("/sync/status")
 async def sync_status(authorization: str = Header(None)):
     user_id = _require_user(authorization)
-    res = _supabase.table("sync_runs") \
-        .select("started_at, finished_at, result_json, error_text") \
-        .eq("user_id", user_id) \
-        .order("started_at", desc=True) \
-        .limit(1) \
-        .execute()
-    if not res.data:
+    row = _ultimo_run(user_id)
+    if not row:
         return {"en_progreso": False, "ultima_vez": None, "ultimo_resultado": None, "ultimo_error": None, "stalled": False}
-    row = res.data[0]
-    en_progreso = row["finished_at"] is None
-    stalled = False
-    if en_progreso:
-        started = dt.datetime.fromisoformat(row["started_at"].replace("Z", "+00:00"))
-        stalled = (dt.datetime.now(dt.timezone.utc) - started).total_seconds() > 300
+    en_progreso = _run_en_progreso(row)
     return {
-        "en_progreso":      en_progreso and not stalled,
+        "en_progreso":      en_progreso,
         "ultima_vez":       row["finished_at"] or row["started_at"],
         "ultimo_resultado": row["result_json"],
         "ultimo_error":     row["error_text"],
-        "stalled":          stalled,
+        "stalled":          row["finished_at"] is None and not en_progreso,
     }

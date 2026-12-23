@@ -7,6 +7,11 @@ from base_datos import hash_email_id
 
 FECHA_INICIO_DEFAULT = '2025/01/01'
 
+# Gmail limita cuánto se puede pedir por minuto. Con num_retries la biblioteca de
+# Google espera cada vez más (2, 4, 8... seg como máximo) y sigue donde quedó.
+# 8 reintentos alcanzan de sobra para que se renueve la cuota del minuto.
+REINTENTOS_GMAIL = 8
+
 
 def obtener_emails_bancarios(fecha_inicio=None, hashes_existentes=None, gmail_service=None, senders=None):
     """
@@ -50,7 +55,7 @@ def obtener_emails_bancarios(fecha_inicio=None, hashes_existentes=None, gmail_se
         kwargs = {"userId": "me", "q": query, "maxResults": 100}
         if page_token:
             kwargs["pageToken"] = page_token
-        resultado = servicio.users().messages().list(**kwargs).execute()
+        resultado = servicio.users().messages().list(**kwargs).execute(num_retries=REINTENTOS_GMAIL)
 
         mensajes = resultado.get('messages', [])
         total += len(mensajes)
@@ -63,7 +68,7 @@ def obtener_emails_bancarios(fecha_inicio=None, hashes_existentes=None, gmail_se
 
             email_completo = servicio.users().messages().get(
                 userId='me', id=mensaje['id'], format='full'
-            ).execute()
+            ).execute(num_retries=REINTENTOS_GMAIL)
 
             headers = email_completo['payload']['headers']
             asunto = ''

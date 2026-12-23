@@ -166,6 +166,7 @@ def test_sincronizar_lazy_seed_when_user_has_no_senders():
          patch.object(sincronizar, "obtener_email_hashes_existentes", return_value=set()), \
          patch.object(sincronizar, "obtener_fecha_ultimo_email", return_value="2025/01/01"), \
          patch.object(sincronizar, "obtener_senders_activos", side_effect=fake_obtener_activos), \
+         patch.object(sincronizar, "tiene_senders", return_value=False), \
          patch.object(sincronizar, "seed_senders_defaults", side_effect=lambda uid: seed_called.append(uid) or 6):
         sincronizar.sincronizar("user-1", fake_service)
 
