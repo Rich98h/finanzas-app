@@ -178,6 +178,12 @@ def parsear_bcr_debito(email_crudo):
     
     monto = re.search(r'Monto:\s*([\d,]+\.?\d*)\s*Colones', texto)
     fecha = re.search(r'realizada el\s*(\d{2}/\d{2}/\d{4})', texto)
+
+    # Sin monto o fecha (p. ej. si viene en dólares) se guardaría como ₡0:
+    # mejor que lo intente el LLM.
+    if not monto or not fecha:
+        return None
+
     descripcion = re.search(r'Descripción:\s*(.+?)\s*Esta transacción', texto)
     
     if descripcion:

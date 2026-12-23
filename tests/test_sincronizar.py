@@ -225,3 +225,9 @@ def test_sincronizar_returns_llm_calls_in_result():
         result = sincronizar.sincronizar("user-1", fake_service)
     assert "llm_calls" in result
     assert result["llm_calls"] == 0
+
+
+def test_todos_los_senders_con_regex_estan_en_minusculas():
+    """El sender se normaliza a minúsculas; una clave con mayúsculas nunca matchea y va al LLM."""
+    import sincronizar
+    assert all(k == k.lower() for k in sincronizar.SENDERS_CON_REGEX)

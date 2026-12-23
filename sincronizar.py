@@ -8,12 +8,13 @@ from llm_parser import extraer_con_llm
 from categorization_rules import obtener_reglas_usuario
 
 
-# Mapeo de senders conocidos con parser regex (fast path)
+# Mapeo de senders conocidos con parser regex (fast path).
+# Claves en minúsculas: el sender del email se compara en minúsculas.
 SENDERS_CON_REGEX = {
     'notificacion@notificacionesbaccr.com':  ('BAC',         parsear_bac),
     'sinpe@notificacionesbaccr.com':         ('BAC_SINPE',   parsear_bac_sinpe),
     'bcrtarjestcta@bancobcr.com':            ('BCR',         parsear_bcr),
-    'BCRNotificacion@bancobcr.com':          ('BCR_DEBITO',  parsear_bcr_debito),
+    'bcrnotificacion@bancobcr.com':          ('BCR_DEBITO',  parsear_bcr_debito),
     'mensajero@bancobcr.com':                ('BCR_SINPE',   parsear_bcr_sinpe),
     'no-reply@simaninternet.net':            ('CrediSiman',  parsear_credisiman),
 }

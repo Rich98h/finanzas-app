@@ -118,7 +118,7 @@ Hay una sola query de transacciones: `['transacciones', isUnlocked()]`. Cualquie
 | BAC | notificacion@notificacionesbaccr.com |
 | BAC_SINPE | sinpe@notificacionesbaccr.com |
 | BCR | bcrtarjestcta@bancobcr.com |
-| BCR_DEBITO | BCRNotificacion@bancobcr.com |
+| BCR_DEBITO | bcrnotificacion@bancobcr.com |
 | BCR_SINPE | mensajero@bancobcr.com |
 | CrediSiman | no-reply@simaninternet.net |
 
