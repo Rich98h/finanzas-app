@@ -35,7 +35,7 @@ GitHub (Rich98h/finanzas-app)
 
 ### Backend (Python)
 - `main.py` — FastAPI; sin scheduler (sync 100% manual via JWT). Endpoints: `/sync`, `/sync/status`, `/auth/gmail/start`, `/auth/gmail/callback`, `DELETE /auth/gmail`, `/scan-bank-senders`, `/bank-senders` (POST/DELETE)
-- `sincronizar.py` — orquestador per-user; router regex→LLM fallback; retorna `{guardados, duplicados, ignorados, errores, llm_calls}`
+- `sincronizar.py` — orquestador per-user; router regex→LLM fallback; retorna `{guardados, duplicados, ignorados, errores, pendientes, llm_calls}`
 - `leer_emails.py` — recibe `senders` dinámicos (per-user, no hardcoded); devuelve `sender` por email
 - `gmail_connect.py` — `construir_servicio_gmail(refresh_token)` per-request (no singleton)
 - `gmail_token_store.py` — cifra/descifra refresh tokens con AES-GCM (`GMAIL_TOKEN_ENCRYPTION_KEY`)
@@ -122,7 +122,7 @@ Hay una sola query de transacciones: `['transacciones', isUnlocked()]`. Cualquie
 | BCR_SINPE | mensajero@bancobcr.com |
 | CrediSiman | no-reply@simaninternet.net |
 
-**Slow path (LLM via OpenRouter):** cualquier otro sender que el user agregue a `user_bank_senders` desde `/settings`. El LLM extrae transacción + categoría auto. Cap por sync: `MAX_LLM_CALLS_PER_SYNC = 200`.
+**Slow path (LLM via OpenRouter):** cualquier otro sender que el user agregue a `user_bank_senders` desde `/settings`. El LLM extrae transacción + categoría auto. Cap por sync: `MAX_LLM_CALLS_PER_SYNC = 200`; los que lo pasan se cuentan en `pendientes` y se recuperan importando ese mes desde `/settings` (`POST /sync` con `since` y `until`).
 
 **Wizard de detección:** `GET /scan-bank-senders` busca en los últimos 90 días de Gmail (cap `MAX_EMAILS_TO_SCAN = 100`) emails con keywords transaccionales, agrupa por sender, marca `high_confidence` si el dominio matchea `CR_BANK_DOMAINS_KNOWN`, sugiere top 15 (filtrando los ya activos).
 

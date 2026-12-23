@@ -4,8 +4,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Search, Trash2 } from 'lucide-react'
 import { useGmail } from '../hooks/useGmail'
 import { useToast } from '../hooks/useToast'
+import { useSync } from '../hooks/useSync'
 import { desconectarGmail } from '../lib/gmail'
 import { mensajeDeError } from '../lib/api'
+import { resumenSync } from '../lib/sync'
 import {
   fetchBankSenders, agregarBankSender, quitarBankSender, buscarBankSenders,
 } from '../lib/bankSenders'
@@ -79,6 +81,52 @@ function SeccionGmail() {
         </button>
       )}
     </div>
+  )
+}
+
+// ─── Importar un mes ──────────────────────────────────────────────────────────
+// Para lo que un sync normal ya no alcanza: solo mira desde el último sync, y
+// cada corrida tiene un tope de correos que puede interpretar la IA.
+const mesDe = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+
+function SeccionImportar() {
+  const { gmail } = useGmail()
+  const [mes, setMes] = useState(() => mesDe(new Date()))
+  const sync = useSync()
+  if (!gmail?.conectado) return null
+
+  const importar = () => {
+    const [anio, m] = mes.split('-').map(Number)
+    // En Date los meses van de 0 a 11, así que `m` ya es el mes siguiente
+    sync.mutate({ since: `${mes}-01`, until: `${mesDe(new Date(anio, m, 1))}-01` })
+  }
+
+  return (
+    <>
+      <h2 className="ios-section-header">Importar un mes</h2>
+      <div className="card p-4 space-y-3">
+        <p className="text-caption1 text-ios-gray">
+          Vuelve a revisar los correos de ese mes. No duplica lo que ya tenés.
+        </p>
+        <input
+          type="month"
+          value={mes}
+          max={mesDe(new Date())}
+          onChange={e => { setMes(e.target.value); sync.reset() }}
+          disabled={sync.isPending}
+          aria-label="Mes a importar"
+          className="ios-input"
+        />
+        <button onClick={importar} disabled={!mes || sync.isPending} className="w-full btn-primary disabled:opacity-50">
+          {sync.isPending ? 'Importando…' : 'Importar mes'}
+        </button>
+        {sync.isPending && (
+          <p className="text-caption1 text-ios-gray">Puede tardar unos minutos. No cierres la app.</p>
+        )}
+        {sync.isSuccess && <p className="text-caption1 text-ios-green">{resumenSync(sync.data)}</p>}
+        {sync.isError && <p role="alert" className="text-caption1 text-red-500">{mensajeDeError(sync.error)}</p>}
+      </div>
+    </>
   )
 }
 
@@ -250,6 +298,7 @@ export default function Settings() {
       <div className="px-4 max-w-md mx-auto animate-fade-in">
         <h2 className="ios-section-header">Gmail</h2>
         <SeccionGmail />
+        <SeccionImportar />
         <h2 className="ios-section-header">Bancos</h2>
         <SeccionBancos />
       </div>

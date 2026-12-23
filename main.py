@@ -404,14 +404,21 @@ def trigger_sync(body: dict = None, authorization: str = Header(None)):
     if _run_en_progreso(_ultimo_run(user_id)):
         raise HTTPException(status_code=409, detail={"error": "sync_en_curso"})
 
-    since = (body or {}).get("since") if body else None
+    # Rango opcional YYYY-MM-DD: [since, until). Sin rango, desde el último sync.
+    since, until = (body or {}).get("since"), (body or {}).get("until")
+    try:
+        for f in (since, until):
+            if f:
+                date.fromisoformat(f)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail={"error": "invalid_date_format"})
 
     run_res = _supabase.table("sync_runs").insert({"user_id": user_id}).execute()
     run_id = run_res.data[0]["id"]
 
     try:
         service = construir_servicio_gmail(token["refresh_token"])
-        result = sincronizar(user_id, service, since=since)
+        result = sincronizar(user_id, service, since=since, until=until)
         gts.touch_last_sync(user_id)
         _supabase.table("sync_runs").update({
             "finished_at": dt.datetime.now(dt.timezone.utc).isoformat(),

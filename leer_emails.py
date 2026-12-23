@@ -13,7 +13,7 @@ FECHA_INICIO_DEFAULT = '2025/01/01'
 REINTENTOS_GMAIL = 8
 
 
-def obtener_emails_bancarios(fecha_inicio=None, hashes_existentes=None, gmail_service=None, senders=None):
+def obtener_emails_bancarios(fecha_inicio=None, hashes_existentes=None, gmail_service=None, senders=None, fecha_fin=None):
     """
     Busca en Gmail emails de los senders especificados desde fecha_inicio hasta hoy.
 
@@ -21,6 +21,7 @@ def obtener_emails_bancarios(fecha_inicio=None, hashes_existentes=None, gmail_se
     `gmail_service`: cliente Gmail autenticado. REQUERIDO.
     `hashes_existentes`: set de hashes ya en DB para skipear messages.get.
     `fecha_inicio`: 'YYYY/MM/DD' formato Gmail. Si None, usa FECHA_INICIO_DEFAULT.
+    `fecha_fin`: 'YYYY/MM/DD', sin incluir ese día. Si None, hasta hoy.
     """
     if gmail_service is None:
         raise ValueError("obtener_emails_bancarios: gmail_service is required")
@@ -43,6 +44,8 @@ def obtener_emails_bancarios(fecha_inicio=None, hashes_existentes=None, gmail_se
     # Construir query: (from:S1 OR from:S2 OR ...) after:fecha
     senders_query = " OR ".join(f"from:{s['email']}" for s in senders)
     query = f"({senders_query}) after:{fecha_inicio}"
+    if fecha_fin:
+        query += f" before:{fecha_fin}"
 
     print(f"Query Gmail: {query[:200]}{'...' if len(query) > 200 else ''}")
 

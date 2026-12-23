@@ -8,10 +8,11 @@ const MAX_INTENTOS = 300 // ~15 min, igual que SYNC_MAX_SEGUNDOS del backend
 // el resultado. /sync/status solo hace falta si se corta la conexión en el
 // medio (pasa en el celular: iOS no espera respuestas largas) o si ya había un
 // sync corriendo, porque el servidor sigue trabajando.
-export async function ejecutarSync(since) {
+// `periodo` opcional: { since, until } en YYYY-MM-DD; until no se incluye.
+export async function ejecutarSync(periodo) {
   const inicio = Date.now()
   try {
-    return await api('/sync', { method: 'POST', body: since ? { since } : undefined })
+    return await api('/sync', { method: 'POST', body: periodo })
   } catch (err) {
     if (err.codigo !== 'sin_conexion' && err.codigo !== 'sync_en_curso') throw err
     return esperarResultado(inicio)
@@ -45,10 +46,12 @@ export async function cifrarNuevas(masterKey) {
   }
 }
 
-export function resumenSync({ guardados = 0, errores = 0 } = {}) {
+export function resumenSync({ guardados = 0, errores = 0, pendientes = 0 } = {}) {
   const nuevas = guardados === 0 ? 'Sin transacciones nuevas'
     : guardados === 1 ? '1 transacción nueva'
     : `${guardados} transacciones nuevas`
-  if (!errores) return nuevas
-  return `${nuevas}. ${errores} ${errores === 1 ? 'correo no se pudo' : 'correos no se pudieron'} guardar`
+  const partes = [nuevas]
+  if (errores) partes.push(`${errores} ${errores === 1 ? 'correo no se pudo' : 'correos no se pudieron'} guardar`)
+  if (pendientes) partes.push(`${pendientes} sin revisar: importalos por mes desde Ajustes`)
+  return partes.join('. ')
 }

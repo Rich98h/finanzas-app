@@ -59,3 +59,21 @@ def test_status_distingue_un_sync_largo_de_uno_muerto(segundos, en_progreso, sta
          patch("main._ultimo_run", return_value=_run(_hace(segundos))):
         data = client.get("/sync/status", headers=AUTH).json()
     assert (data["en_progreso"], data["stalled"]) == (en_progreso, stalled)
+
+
+def _sync_con_body(body):
+    with patch("main._decode_jwt", return_value="user-1"), patch("main.gts"), patch("main._supabase"), \
+         patch("main._ultimo_run", return_value=None), patch("main.construir_servicio_gmail"), \
+         patch("main.sincronizar", return_value={}) as mock_sync:
+        return client.post("/sync", headers=AUTH, json=body), mock_sync
+
+
+def test_sync_pasa_el_rango_pedido():
+    _, mock_sync = _sync_con_body({"since": "2026-06-01", "until": "2026-07-01"})
+    assert mock_sync.call_args.kwargs == {"since": "2026-06-01", "until": "2026-07-01"}
+
+
+def test_sync_400_si_la_fecha_no_es_valida():
+    r, mock_sync = _sync_con_body({"since": "2026-06-01 from:otro@x.com"})
+    assert r.status_code == 400
+    mock_sync.assert_not_called()

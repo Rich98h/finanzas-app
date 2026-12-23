@@ -22,7 +22,7 @@ SENDERS_CON_REGEX = {
 MAX_LLM_CALLS_PER_SYNC = 200
 
 
-def sincronizar(user_id: str, gmail_service, since: str | None = None):
+def sincronizar(user_id: str, gmail_service, since: str | None = None, until: str | None = None):
     """
     Sincroniza emails bancarios DEL USUARIO especificado.
     """
@@ -52,10 +52,12 @@ def sincronizar(user_id: str, gmail_service, since: str | None = None):
     hashes_existentes = obtener_email_hashes_existentes(user_id)
     print(f"Emails ya guardados en DB: {len(hashes_existentes)}\n")
 
-    emails = obtener_emails_bancarios(fecha_inicio, hashes_existentes, gmail_service, senders=senders_activos)
+    emails = obtener_emails_bancarios(fecha_inicio, hashes_existentes, gmail_service, senders=senders_activos,
+                                      fecha_fin=until.replace("-", "/") if until else None)
 
     guardados = duplicados = errores = ignorados = 0
     llm_calls = 0
+    pendientes = 0  # sin revisar por el tope de LLM; no son lo mismo que ignorados
 
     for email in emails:
         sender = (email.get('sender') or '').lower()
@@ -83,8 +85,8 @@ def sincronizar(user_id: str, gmail_service, since: str | None = None):
 
         if regex_fallo:
             if llm_calls >= MAX_LLM_CALLS_PER_SYNC:
-                print(f"  ! MAX_LLM_CALLS_PER_SYNC ({MAX_LLM_CALLS_PER_SYNC}) alcanzado -- ignorando email {email_id}")
-                ignorados += 1
+                print(f"  ! MAX_LLM_CALLS_PER_SYNC ({MAX_LLM_CALLS_PER_SYNC}) alcanzado -- sin revisar email {email_id}")
+                pendientes += 1
                 continue
             llm_calls += 1
             used_llm = True
@@ -112,12 +114,13 @@ def sincronizar(user_id: str, gmail_service, since: str | None = None):
         else:
             errores += 1
 
-    print(f"\nSync completed: guardados={guardados} duplicados={duplicados} ignorados={ignorados} errores={errores} llm_calls={llm_calls}")
+    print(f"\nSync completed: guardados={guardados} duplicados={duplicados} ignorados={ignorados} errores={errores} pendientes={pendientes} llm_calls={llm_calls}")
     return {
         "guardados":  guardados,
         "duplicados": duplicados,
         "ignorados":  ignorados,
         "errores":    errores,
+        "pendientes": pendientes,
         "llm_calls":  llm_calls,
     }
 

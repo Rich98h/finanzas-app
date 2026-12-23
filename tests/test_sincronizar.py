@@ -66,7 +66,7 @@ def test_sincronizar_since_converts_format():
     fake_service = MagicMock()
     captured_fecha = []
 
-    def fake_obtener(fecha_inicio, hashes, service, senders=None):
+    def fake_obtener(fecha_inicio, hashes, service, senders=None, fecha_fin=None):
         captured_fecha.append(fecha_inicio)
         return []
 
@@ -212,7 +212,8 @@ def test_sincronizar_respects_max_llm_calls():
 
     assert llm_call_count[0] == 3
     assert result["llm_calls"] == 3
-    assert result["ignorados"] == 5
+    assert result["ignorados"] == 3
+    assert result["pendientes"] == 2
 
 
 def test_sincronizar_returns_llm_calls_in_result():

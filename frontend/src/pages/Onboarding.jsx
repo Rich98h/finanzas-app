@@ -90,7 +90,7 @@ function PrimerSync({ gmail, errorOAuth }) {
   }
 
   const importar = () => sync.mutate(
-    gmail.yaSincronizo ? undefined : aYMD(PERIODOS[periodo].desde(new Date()))
+    gmail.yaSincronizo ? undefined : { since: aYMD(PERIODOS[periodo].desde(new Date())) }
   )
 
   return (

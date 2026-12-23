@@ -5,8 +5,8 @@ import { getMasterKey } from '../crypto/keys'
 export function useSync({ onSuccess, onError } = {}) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (since) => {
-      const resultado = await ejecutarSync(since)
+    mutationFn: async (periodo) => {
+      const resultado = await ejecutarSync(periodo)
       // Cifrar ANTES de refrescar: las vistas solo leen las columnas cifradas,
       // y una fila sin cifrar aparecería sin monto.
       await cifrarNuevas(getMasterKey())
