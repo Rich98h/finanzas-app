@@ -41,15 +41,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/.*\.supabase\.co\/.*/i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'supabase-cache',
-              expiration: { maxEntries: 50, maxAgeSeconds: 300 },
-              networkTimeoutSeconds: 5
-            }
-          },
+          // Nada de Supabase acá: son datos privados y el SW rompe los headers.
           {
             urlPattern: /^https:\/\/api\.hacienda\.go\.cr\/.*/i,
             handler: 'StaleWhileRevalidate',
